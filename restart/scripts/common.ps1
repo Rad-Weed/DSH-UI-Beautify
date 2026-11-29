@@ -364,6 +364,11 @@ function Invoke-Capture {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $FilePath
   $psi.Arguments = ($safeArgs -join ' ')
+  if ([System.IO.Path]::GetFileName($FilePath) -ieq 'DeepSeek Harness.exe') {
+    $psi.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+    # 必须禁用 Electron 的 asar 虚拟 fs，否则工具读 app.asar 时会 ENOENT。
+    $psi.EnvironmentVariables['ELECTRON_NO_ASAR'] = '1'
+  }
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -417,6 +422,11 @@ function Invoke-CaptureWithTimeout {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $FilePath
   $psi.Arguments = ($safeArgs -join ' ')
+  if ([System.IO.Path]::GetFileName($FilePath) -ieq 'DeepSeek Harness.exe') {
+    $psi.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+    # 必须禁用 Electron 的 asar 虚拟 fs，否则工具读 app.asar 时会 ENOENT。
+    $psi.EnvironmentVariables['ELECTRON_NO_ASAR'] = '1'
+  }
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
@@ -492,9 +502,12 @@ function Resolve-NodePath {
   }
   $bundled = Join-Path $InstallDir 'resources\runtime\primary-runtime\dependencies\node\bin\node.exe'
   if (Test-Path -LiteralPath $bundled) { return $bundled }
+  # rc.5 起安装目录不再附带独立 node.exe；Electron 本身可当 Node 运行。
+  $electron = Join-Path $InstallDir 'DeepSeek Harness.exe'
+  if (Test-Path -LiteralPath $electron) { return $electron }
   $command = Get-Command node -ErrorAction SilentlyContinue
   if ($command -and $command.Source) { return $command.Source }
-  throw '找不到 node.exe（DSH 自带的应在 resources\runtime\primary-runtime\dependencies\node\bin\node.exe；也可用 -NodePath 指定）。'
+  throw '找不到 Node 运行时（rc.5 起使用 DeepSeek Harness.exe + ELECTRON_RUN_AS_NODE；也可用 -NodePath 指定）。'
 }
 
 function Get-ProfileDir {

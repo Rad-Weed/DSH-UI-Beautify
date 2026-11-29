@@ -83,6 +83,8 @@ Write-Log (Get-ExitCodeHelp) 'DarkGray'
 Write-Step '1/5  参数与路径'
 if ($TimeoutSeconds -lt 10) { Fail-WithCode '参数错误：-TimeoutSeconds 必须 ≥ 10。' 2 -NoPopup }
 if ($PnpmTimeoutSeconds -lt 10) { Fail-WithCode '参数错误：-PnpmTimeoutSeconds 必须 ≥ 10。' 2 -NoPopup }
+# Beautify 自身已提供重启按钮；没有独立 plugin 目录时不应因此拒绝安装壳补丁。
+if (-not (Test-Path -LiteralPath $pluginDir)) { $SkipPlugin = $true }
 $requiredFiles = @($tool, $orchestrator)
 if (-not $SkipPlugin) { $requiredFiles = @($pluginDir) + $requiredFiles }
 foreach ($required in $requiredFiles) {
@@ -96,7 +98,8 @@ try {
 }
 $asar = Join-Path $InstallDir 'resources\app.asar'
 $dshCli = Join-Path $InstallDir 'resources\runtime\cli\bin\dsh.cmd'
-if (-not (Test-Path -LiteralPath $dshCli)) {
+# Beautify 已提供按钮时不需要独立插件半区，也就不需要 dsh CLI。
+if (-not $SkipPlugin -and -not (Test-Path -LiteralPath $dshCli)) {
   Fail-WithCode ('找不到 dsh 命令（安装不完整？）：' + $dshCli) 2
 }
 Write-Ok ('DSH 安装目录：' + $InstallDir)
