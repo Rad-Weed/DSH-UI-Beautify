@@ -1,8 +1,8 @@
 # DSH界面美化 · DSH UI Beautify
 
-给 DSH 桌面端页面加**壁纸 + 毛玻璃**的轻量美化插件：不碰布局、不改宿主代码，自带开屏动画、方块光标、重启键与深浅色主题适配。0.9.14 修复 rc.5 重启键安装、重启弹窗入口，以及长会话切换/发送后的恢复问题。
+给 DSH 桌面端页面加**壁纸 + 毛玻璃**的轻量美化插件：不碰布局、不改宿主代码，自带开屏动画、方块光标、重启键与深浅色主题适配。0.9.15 修复 rc.5 重启键安装、插件页白层、发送键稳定隐藏与页面背景透明化。
 
-- **版本：v0.9.14** · 包名 `dsh-ui-beautify` · 路由 `/dsh-ui-beautify/*` · 全局 `__DSHUI__` · 存储键 `__dshui.*`
+- **版本：v0.9.15** · 包名 `dsh-ui-beautify` · 路由 `/dsh-ui-beautify/*` · 全局 `__DSHUI__` · 存储键 `__dshui.*`
 - 支持 Windows 10/11 + DSH 桌面端；所有改动都发生在本插件自己的节点/样式里。
 - 详细开发记录、实测数据与决策记录见 [HANDOFF.md](HANDOFF.md)；重启键独立说明见 [restart/README.md](restart/README.md)。
 
@@ -33,7 +33,7 @@
 
 **要求**：Windows 10/11、DSH 桌面端（Chromium/Electron）。
 
-1. 下载 `dsh-ui-beautify-0.9.14.zip` 并解压；
+1. 下载 `dsh-ui-beautify-0.9.15.zip` 并解压；
 2. 在 DSH 插件管理里安装本地目录（target 用绝对路径，例如 `file:C:/path/to/dsh-ui-beautify`）；
 3. 重启 DSH 一次。
 
@@ -125,6 +125,15 @@ powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 当前测试：host **31/31** · client **111/111**。
 
 ## 版本
+
+### v0.9.15（2026-12-06）
+- 适配 DSH 0.2.2-rc.5：重启键脚本改用 `DeepSeek Harness.exe + ELECTRON_RUN_AS_NODE`，并修复 `ELECTRON_NO_ASAR`；
+- 重启键安装脚本兼容 rc.5 目录变化，弹窗指向桌面「安装重启键.cmd」；
+- 原生发送键改为按结构类稳定隐藏，不再在发送瞬间露头；
+- 插件页 `V7pFBG_pageBar` 130px 白层透明化；
+- 自动化任务页 `olCj9W_page` 白底透明化；
+- 补齐 `mP3x-q_*` / `V4vHZW_*` / `an3WzG_*` 页面链透明化；
+- host 31/31 · client 111/111。
 
 ### v0.9.14（2026-11-30）
 - 适配 DSH 0.2.2-rc.5 不再内置 node.exe：重启键脚本改用 DeepSeek Harness.exe + ELECTRON_RUN_AS_NODE；

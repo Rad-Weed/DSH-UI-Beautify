@@ -1,4 +1,4 @@
-/**
+﻿/**
  * client.js (v0.2.4) 的行为测试。
  *
  * 设计（v0.2.4）：
@@ -3608,5 +3608,11 @@ test('脚本重复注入：只保留一份样式', async () => {
   assert.equal(dom.document.querySelectorAll('#__dshui-style').length, 1)
   assert.equal(dom.document.querySelectorAll('#__dshui-layer').length, 1)
 })
+
+
+
+
+
+
 
 
