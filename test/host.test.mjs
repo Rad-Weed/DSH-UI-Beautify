@@ -838,3 +838,18 @@ test('深色壁纸（0.8.7）：只从桌面读、浅色候选列表不变；没
   assert.equal(bundledResolved.source, 'bundled')
   assert.ok(bundledResolved.bytes.length > 0)
 })
+
+test('loadCached 命中 mtime 缓存：多次请求 /client.js 与 /splash.html 返回一致字节', async () => {
+  const { webServer } = boot()
+  const c1 = await callRoute(webServer, `${ROUTE_PREFIX}/client.js`)
+  const c2 = await callRoute(webServer, `${ROUTE_PREFIX}/client.js`)
+  assert.equal(c1.statusCode, 200)
+  assert.equal(c2.statusCode, 200)
+  assert.ok(c1.body.equals(c2.body))
+
+  const s1 = await callRoute(webServer, `${ROUTE_PREFIX}/splash.html`)
+  const s2 = await callRoute(webServer, `${ROUTE_PREFIX}/splash.html`)
+  assert.equal(s1.statusCode, 200)
+  assert.equal(s2.statusCode, 200)
+  assert.equal(s1.body, s2.body)
+})

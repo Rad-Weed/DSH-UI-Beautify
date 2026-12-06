@@ -1,8 +1,8 @@
 # DSH界面美化 · DSH UI Beautify
 
-给 DSH 桌面端页面加**壁纸 + 毛玻璃**的轻量美化插件：不碰布局、不改宿主代码，自带开屏动画、方块光标、重启键与深浅色主题适配。0.9.15 修复 rc.5 重启键安装、插件页白层、发送键稳定隐藏与页面背景透明化。
+给 DSH 桌面端页面加**壁纸 + 毛玻璃**的轻量美化插件：不碰布局、不改宿主代码，自带开屏动画、方块光标、重启键与深浅色主题适配。1.0.0-preview 预设调优默认参数（静态·背景 0.35 / 8% 薄纱 / 毛玻璃 40% 白层 / 气泡 40%透·4px·`#7cabfe` / 光标 6px / 动效开），并统一全局与控制面板按钮的悬停（pre-select）深浅变化。
 
-- **版本：v0.9.15** · 包名 `dsh-ui-beautify` · 路由 `/dsh-ui-beautify/*` · 全局 `__DSHUI__` · 存储键 `__dshui.*`
+- **版本：v1.0.0-preview** · 包名 `dsh-ui-beautify` · 路由 `/dsh-ui-beautify/*` · 全局 `__DSHUI__` · 存储键 `__dshui.*`
 - 支持 Windows 10/11 + DSH 桌面端；所有改动都发生在本插件自己的节点/样式里。
 - 详细开发记录、实测数据与决策记录见 [HANDOFF.md](HANDOFF.md)；重启键独立说明见 [restart/README.md](restart/README.md)。
 
@@ -17,9 +17,9 @@
 | 毛玻璃 | 主表面 / 二级面板 / 问答窗口 / 输入框 / 气泡；模糊 + 白层 + 透明度可调 |
 | 气泡视觉 | 气泡自动取原色、可调透明/模糊/自定义颜色；代码块与 chat 高亮同样适配 |
 | 深浅色主题 | 自动检测 `body[data-ds-dark-theme]`；深色用桌面 `DeepSeek 暗夜模式.png`（包内 `assets/deepseek-dark.webp` 兜底），浅色保持原两张 |
-| 深色独立参数 | 深色纹理浓度默认 0.85、背景 0.7；浅色仍为 0.49/0.5，滑块按主题分别保存 |
+| 深色独立参数 | 深色纹理浓度默认 0.85、背景 0.7；浅色为 0.49/0.35，滑块按主题分别保存 |
 | 开屏动画 | 新「弧线定稿」：拟合/乱码两种开场**每次随机**；跟随 DSH 深浅色；欢迎卡片由插件统一显示；可重播/跳过/关闭 |
-| 方块光标 | 命令提示符风格方块光标；光晕模糊可在面板调（默认 5px）；`Ctrl+Shift+Alt+M` 开关动效 |
+| 方块光标 | 命令提示符风格方块光标；光晕模糊可在面板调（默认 6px）；`Ctrl+Shift+Alt+M` 开关动效 |
 | AI 思考视效 | 纹理/背景模式下，思维链与回复的左侧细线 + 淡渐变；逐行重播可读 |
 | 重启键 | 标题栏原生「重启」按钮；可选壳补丁；与 `dsh-restart-key` 自动让位/接管 |
 | 主题过渡 | 切换深浅色时旧壁纸先隐藏、新壁纸淡入 + 浓度/毛玻璃补间 + 自家 GUI 颜色过渡；减少动态时关闭补间 |
@@ -33,7 +33,7 @@
 
 **要求**：Windows 10/11、DSH 桌面端（Chromium/Electron）。
 
-1. 下载 `dsh-ui-beautify-0.9.15.zip` 并解压；
+1. 下载 `dsh-ui-beautify-1.0.0-preview.zip` 并解压；
 2. 在 DSH 插件管理里安装本地目录（target 用绝对路径，例如 `file:C:/path/to/dsh-ui-beautify`）；
 3. 重启 DSH 一次。
 
@@ -79,7 +79,7 @@
 - 判定以 DSH 的真实标记 `body[data-ds-dark-theme]` 为准，CSS token / `color-scheme` / 系统偏好仅兜底；
 - **深色壁纸**：优先读桌面 `DeepSeek 暗夜模式.png`（兼容大小写变体）；桌面没有时使用包内 `assets/deepseek-dark.webp`（已去 EXIF/XMP，125 KB）；
 - **浅色壁纸**：完全保持原来的两张（`deepseek 4k` / `deepseek 黑白无水面`）；
-- **深色参数**：纹理浓度默认 0.85（浅色 0.49）、背景 0.7（浅色 0.5）；深色纹理用 `lighten` 混合让暗夜图可见，浅色仍用 `multiply`；
+- **深色参数**：纹理浓度默认 0.85（浅色 0.49）、背景 0.7（浅色 0.35）；深色纹理用 `lighten` 混合让暗夜图可见，浅色仍用 `multiply`；
 - 主题切换时全量重算：图层、毛玻璃、气泡/代码块原色、二级面板遮罩、薄纱、胶囊与面板配色。
 
 ## 重启键
@@ -122,9 +122,28 @@ node test/client.test.mjs    # client 侧（fake DOM）
 powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 ```
 
-当前测试：host **31/31** · client **111/111**。
+当前测试：host **32/32** · client **116/116**。
 
 ## 版本
+
+### v1.0.0-preview（2026-12-06）
+- **出厂默认参数升级**：全新安装默认启用「静态 · 背景」模式（浅色浓度 0.35 / 深色 0.7、薄纱 8%），毛玻璃（模糊 2px / 白层 40% / DSH 面板 13px / 面板白层 54%→87% / 气泡 40%透·4px·`#7cabfe`）、光标模糊 6px 与动效默认开启，开屏动画与音效默认开启；保留在面板切回「原色」、关薄纱 `0` 或关动效并在重载后持久化。
+- **按钮悬停深浅统一**：将壁纸/毛玻璃模式下分散的 `--dsw-alias-interactive-bg-hover-solid`、`--dsw-alias-button-floating-hover`、`--dsw-alias-card-fill-hover`、`--dsw-alias-fill-l1` 与若干直接引用 `--dsw-alias-bg-layer-*` 的悬停样式统一为浅色 `rgba(38,49,72,.08)` / 深色 `rgba(255,255,255,.10)`，并为插件控制面板与左上角胶囊补齐一致的悬停过渡反馈。
+- host 32/32 · client 116/116。
+
+### v0.9.16（2026-12-06）
+- **rc.5 界面与选择器完善**：补充 `mP3x-q_mainPanel` / `mP3x-q_bottomRow`、`olCj9W_detail` / `saveFooter`、`an3WzG_embeddedBody`、侧栏视图与 forge 面板等背景透明化；移除 `V7pFBG_pageBar *` / `pageHead *` 通配规则，恢复页头按钮与标签背景；补充 `[data-message-bubble]`、`_mask_1ytzq_` / `_mask_19zw2_`、以及消除模态框双重遮罩；对话列宽优先遵循 `--dsh-conversation-column-width`。
+- **切路由/风暴防闪修复**：新增 `html:has(body.__dshui-backdrop)` 持久画布底色（underlay）；修复变更风暴期间跳过 `instantGuard` 的漏洞；扩展 `topLevelTouched` 与盖子补扫覆盖 `mP3x-q_mainPanel`；增加 300ms 切链稳定期减少毛玻璃反复摘标；新增 `window.__DSHUI_FLICKER__` 计数探针。
+- **Host 与生命周期修复**：修复 `lib/index.js` `cache.client` / `cache.splash` 为 `null` 导致 `loadCached` 从未命中缓存的 bug；修复 `uninstall()` 未断开 `frostObserver` / `sendSlotObserver` / `ResizeObserver` 的泄漏。
+- **脚本与代码清洗**：移除 `lib/client.js` 与 `lib/index.js` 中已废弃的剧场/动态模式死代码（约 350 行）并提取公共读写/还原 helper；`restart/scripts/verify-restart-key.ps1` 与 `uninstall-restart-key.ps1` 同步兼容 rc.5 与内置重启键模式。
+- host 32/32 · client 113/113。
+
+### v0.9.17（2026-12-06）
+- **修复点击设置内「内置插件」等长页退出设置的问题**：此前 `PANEL_MASK_SELECTOR` 单独将 `AnXs9G_mask` 抬高到 `2147483005`，当切到文本较长的「内置插件」页触发长度安全闸时，`AnXs9G_panel` 失去面板类并跌回 `z-index: 1`，导致遮罩层盖到设置面板之上吞掉点击并关闭设置；现改由 `:has(> [role="dialog"])` 统一管控模态遮罩层序（遮罩固定 `z-index: 0`、对话框 `z-index: 2147483010`），并对 `[aria-modal="true"]` / `[data-shortcut-modal]` 豁免纯文本长度裁剪。
+- **全面适配官方二级菜单与浮层**：新增 `[data-menu-material]`、`[data-install-registry]`、`[class*="Luqt-a_menu"]`，完整覆盖切换模型二级菜单（`pane === 'model'` 外壳 `role="group"`）、嵌套子菜单（`z-index: 2147483011`）、输入框上方 `/` 命令与 `@` 触发浮层（临时解除输入卡 backdrop-filter 裁剪）、插件安装源与定时任务提醒弹层，并清除 `MenuSurface` 内层 `_material_` 双重填充；
+- **门户 Tooltip / Toast 与深色主题收口**：Tooltip / Toast 抬升至 `2147483020`（不再被设置或二级菜单遮挡），深色主题毛玻璃改用细腻冷色高光描边；
+- 说明：顶部「应用 / 编辑」下拉本体为 Electron 主进程原生 Win32 `Menu.popup()` 系统菜单，非浏览器 DOM，无法由客户端 CSS 毛玻璃化。
+- host 32/32 · client 114/114。
 
 ### v0.9.15（2026-12-06）
 - 适配 DSH 0.2.2-rc.5：重启键脚本改用 `DeepSeek Harness.exe + ELECTRON_RUN_AS_NODE`，并修复 `ELECTRON_NO_ASAR`；

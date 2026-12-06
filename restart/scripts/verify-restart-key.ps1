@@ -34,6 +34,9 @@ $packageName = 'dsh-restart-button'
 $tool = Join-Path $projectRoot 'shell\tools\apply-shell-patch.mjs'
 $pluginDir = Join-Path $projectRoot 'plugin\dsh-restart-button'
 $profileDir = Get-ProfileDir
+if (-not (Test-Path -LiteralPath $pluginDir)) { $SkipPlugin = $true }
+$beautifyPkgPath = Join-Path $profileDir 'node_modules\dsh-ui-beautify\package.json'
+if (Test-Path -LiteralPath $beautifyPkgPath) { $SkipPlugin = $true }
 $problems = New-Object System.Collections.ArrayList
 
 function Check-Ok { param([string]$Text) Write-Log ('   [PASS] ' + $Text) 'Green' }

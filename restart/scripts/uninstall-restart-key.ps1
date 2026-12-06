@@ -128,16 +128,17 @@ if ($SkipPlugin) {
       Write-DryInfo '将执行：dsh plugin --profile desktop remove dsh-restart-button（清理四件套 + 联接）'
     } else {
       if (-not (Test-Path -LiteralPath $dshCli)) {
-        Fail-WithCode ('找不到 dsh 命令（安装不完整？）：' + $dshCli) 2
-      }
-      Write-Warn '正在移除插件包：pnpm 走 registry 时可能静默数分钟（registry 重试属正常），请勿关闭窗口、不要连续重复点击。'
-      $result = Invoke-CaptureWithTimeout -FilePath $dshCli -Arguments @('plugin', '--profile', 'desktop', 'remove', $packageName) -TimeoutSeconds $PnpmTimeoutSeconds -Activity 'dsh plugin remove（pnpm）'
-      Write-Captured $result
-      if ($result.TimedOut) {
-        Fail-WithCode ('移除命令超时（' + $PnpmTimeoutSeconds + ' 秒）。请等 pnpm 收尾后重跑本脚本；诊断日志：' + (Join-Path $profileDir '.plugin-manager\logs')) 3
-      }
-      if ($result.Code -ne 0) {
-        Write-Warn ('官方移除命令返回非零退出码（' + $result.Code + '）；可能是"已经被移除"的误报，继续做四件套自检。')
+        Write-Warn ('rc.5 起已无 dsh.cmd，跳过官方插件移除命令，直接清理四件套与联接：' + $dshCli)
+      } else {
+        Write-Warn '正在移除插件包：pnpm 走 registry 时可能静默数分钟（registry 重试属正常），请勿关闭窗口、不要连续重复点击。'
+        $result = Invoke-CaptureWithTimeout -FilePath $dshCli -Arguments @('plugin', '--profile', 'desktop', 'remove', $packageName) -TimeoutSeconds $PnpmTimeoutSeconds -Activity 'dsh plugin remove（pnpm）'
+        Write-Captured $result
+        if ($result.TimedOut) {
+          Fail-WithCode ('移除命令超时（' + $PnpmTimeoutSeconds + ' 秒）。请等 pnpm 收尾后重跑本脚本；诊断日志：' + (Join-Path $profileDir '.plugin-manager\logs')) 3
+        }
+        if ($result.Code -ne 0) {
+          Write-Warn ('官方移除命令返回非零退出码（' + $result.Code + '）；可能是"已经被移除"的误报，继续做四件套自检。')
+        }
       }
       $pluginChanged = $true
       # 卸载后自检 + 清理（§3.4 M4）
