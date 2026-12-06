@@ -3880,11 +3880,105 @@ test('1.0.0-preview：ImageLightbox 图片预览弹层不被 mask 反盖，原�
   assert.equal(img.classList.contains('__dshui-frost-surface'), false)
 })
 
+test('1.0.0-preview：纹理模式切图不被体检误修打断、快速连切与分辨率按钮高亮同步', async () => {
+  const images = [
+    { name: 'deepseek 4k.png', label: 'deepseek', bytes: 11 },
+    { name: 'deepseek 黑白无水面.png', label: 'deepseek 黑白无水面', bytes: 22 },
+  ]
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { statusImages: images })
+  await flush()
+  api.setMode('multiply')
+  dom.advance(600)
 
+  // 1) 在纹理模式下点击切换图片，并在淡出尾部（layer1 opacity < 0.02）触发 DOM 变更体检
+  const box = api.switcher()
+  const btns = box.querySelectorAll('[data-image-button]')
+  btns[1]._listeners.click[0]({ type: 'click', target: btns[1], stopPropagation() {} })
+  await flush()
 
+  // 推进 380ms：layer1 已淡到接近 0（< 0.02），layer2 正在淡入
+  dom.advance(380)
+  const midL1 = layerOf(dom)
+  const midL2 = dom.document.getElementById('__dshui-layer2')
+  assert.ok(midL1 && midL2, '交叉淡化期间双层应在场')
+  // 模拟页面 DOM 变化触发 repairPass / wallpaper 体检：绝不能把正在淡出的 layer1 误判 transparent 拉回 0.49
+  const extraNode = dom.document.createElement('div')
+  dom.body.appendChild(extraNode)
+  dom.flushMutations()
+  dom.advance(260)
 
+  assert.equal(dom.document.getElementById('__dshui-layer2'), null, '淡化收尾应正常完成并摘掉 layer2')
+  assert.equal(layerOf(dom), midL2, '新图层应成功扶正为主层（不能被体检打断回退到旧图）')
+  assert.match(String(layerOf(dom).style.getPropertyValue('background-image')), /%E9%BB%91%E7%99%BD/, '主层图必须是切换后的黑白图')
+  assert.equal(api.status().wallpaper.repairs, 0, '正常淡化期间不得误报 transparent 自愈')
 
+  // 2) 点击空白淡出 2 秒预览期间触发 DOM 变更，同样不得误报自愈打断预览
+  clickOn(dom, dom.panel)
+  dom.advance(50)
+  const extraNode2 = dom.document.createElement('div')
+  dom.body.appendChild(extraNode2)
+  dom.flushMutations()
+  dom.advance(300)
+  assert.equal(layerOf(dom).classList.contains('is-faded'), true, '2秒预览期不得被体检强行打断')
+  assert.equal(api.status().wallpaper.repairs, 0)
+  dom.advance(2000)
 
+  // 3) 分辨率下拉框与「自动选择」按钮高亮联动
+  const resSelect = dom.document.querySelector('[data-wallpaper-res]')
+  const resAuto = dom.document.querySelector('[data-wallpaper-res-auto]')
+  assert.equal(resAuto.getAttribute('data-dshui-active'), '1', '默认自动选择处于高亮')
+  resSelect.value = '4k'
+  resSelect._listeners.change[0]({ type: 'change', target: resSelect, stopPropagation() {} })
+  await flush()
+  assert.equal(resAuto.getAttribute('data-dshui-active'), null, '切到 4k 后自动选择应取消高亮')
+  resAuto._listeners.click[0]({ type: 'click', target: resAuto, stopPropagation() {} })
+  await flush()
+  assert.equal(resAuto.getAttribute('data-dshui-active'), '1', '点回自动选择后按钮高亮应立即同步')
+})
 
+test('1.0.0-preview：从关闭切回静态模式后方块光标与思维链监听必须自动恢复', async () => {
+  const dom = buildChatDom()
+  dom.textarea.setAttribute('data-composer-input', 'true')
+  dom.textarea.closest = (sel) => (sel === '[data-composer-input]' ? dom.textarea : null)
+  dom.textarea.contains = (n) => n === dom.textarea
+  dom.window.getSelection = function () {
+    return {
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: function () {
+        return {
+          startContainer: dom.textarea,
+          getBoundingClientRect: function () { return { left: 24, top: 48, width: 0, height: 18 } },
+        }
+      },
+    }
+  }
+  dom.document.activeElement = dom.textarea
+  const { api } = runClient(dom, { mode: 'multiply' })
+  await flush()
+  dom.advance(50)
+  await flush()
 
+  assert.equal(dom.body.classList.contains('__dshui-caret-on'), true, '初始应启用方块光标')
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px')
+  assert.ok(dom.document.getElementById('__dshui-caret') !== null, '初始应创建 #__dshui-caret')
+
+  // 切换到关闭并走完卸载淡出：unbindCaretOverlay + stopAiThinkingWatch 会被执行
+  api.setMode('off')
+  dom.advance(600)
+  await flush()
+  assert.equal(dom.body.classList.contains('__dshui-caret-on'), false, '关闭后应卸载方块光标')
+  assert.equal(dom.document.getElementById('__dshui-caret'), null)
+
+  // 从关闭重新切回静态模式：方块光标与光标模糊、思维链监听必须全部恢复，绝不退回细线
+  api.setMode('multiply')
+  dom.advance(50)
+  await flush()
+  assert.equal(dom.body.classList.contains('__dshui-caret-on'), true, '从关闭切回静态必须重绑方块光标')
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px', '重绑后应恢复 --dshui-caret-blur')
+  const caret = dom.document.getElementById('__dshui-caret')
+  assert.ok(caret !== null, '应重新创建 #__dshui-caret')
+  assert.equal(caret.style.display, 'block', '聚焦输入框时方块光标必须立刻显示')
+})
 

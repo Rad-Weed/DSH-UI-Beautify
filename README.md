@@ -122,7 +122,7 @@ node test/client.test.mjs    # client 侧（fake DOM）
 powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 ```
 
-当前测试：host **32/32** · client **117/117**。
+当前测试：host **32/32** · client **119/119**。
 
 ## 版本
 
@@ -130,7 +130,8 @@ powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 - **出厂默认参数升级**：全新安装默认启用「静态 · 背景」模式（浅色浓度 0.35 / 深色 0.7、薄纱 8%），毛玻璃（模糊 2px / 白层 40% / DSH 面板 13px / 面板白层 54%→87% / 气泡 40%透·4px·`#7cabfe`）、光标模糊 6px 与动效默认开启，开屏动画与音效默认开启；保留在面板切回「原色」、关薄纱 `0` 或关动效并在重载后持久化。
 - **按钮悬停深浅统一**：将壁纸/毛玻璃模式下分散的 `--dsw-alias-interactive-bg-hover-solid`、`--dsw-alias-button-floating-hover`、`--dsw-alias-card-fill-hover`、`--dsw-alias-fill-l1` 与若干直接引用 `--dsw-alias-bg-layer-*` 的悬停样式统一为浅色 `rgba(38,49,72,.08)` / 深色 `rgba(255,255,255,.10)`，并为插件控制面板与左上角胶囊补齐一致的悬停过渡反馈。
 - **图片预览修复**：移除 `_backdrop_19zw2_` / `_mask_19zw2_` 对全屏遮罩层序的误匹配，抬升 `ImageLightbox` 容器并保持遮罩位于预览图下方，修复会话中点开上传图片变灰变浅的问题。
-- host 32/32 · client 117/117。
+- **切图、控件与模式恢复修复**：排除淡入/交叉淡化/2 秒预览期对 `layerHealth()` 透明态的误判自愈（修复纹理模式下切换 `deepseek` / `deepseek 黑白无水面` 被自愈打断的问题），为 `setImage()` 补齐序列防抖、跨淡化浓度同步，以及「壁纸清晰度」与「自动选择」按钮高亮联动；修复从「关闭」切回「静态」后方块光标与思维链监听未重新绑定的问题。
+- host 32/32 · client 119/119。
 
 ### v0.9.16（2026-12-06）
 - **rc.5 界面与选择器完善**：补充 `mP3x-q_mainPanel` / `mP3x-q_bottomRow`、`olCj9W_detail` / `saveFooter`、`an3WzG_embeddedBody`、侧栏视图与 forge 面板等背景透明化；移除 `V7pFBG_pageBar *` / `pageHead *` 通配规则，恢复页头按钮与标签背景；补充 `[data-message-bubble]`、`_mask_1ytzq_` / `_mask_19zw2_`、以及消除模态框双重遮罩；对话列宽优先遵循 `--dsh-conversation-column-width`。
