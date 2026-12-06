@@ -3835,6 +3835,51 @@ test('1.0.0-preview：实机参数默认值、可反向关掉与按钮悬停深�
   assert.equal(re.api.status().frost.bubbleColor, '', '显式存 原色 "" 的气泡颜色不应被 #7cabfe 盖回')
 })
 
+test('1.0.0-preview：ImageLightbox 图片预览弹层不被 mask 反盖，原图保持全彩/高清', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('multiply')
+  dom.advance(600)
+
+  const css = styleTagOf(dom).textContent
+  // _mask_19zw2_ 不得再被 PANEL_MASK_SELECTOR 抬到 2147483005（否则会压在 img 上使图片发灰变浅）
+  assert.equal(
+    /\[class\*="_mask_19zw2_"\][^{]*\{[^}]*2147483005/.test(css),
+    false,
+    '_mask_19zw2_ 不得再被抬到 whaleMask 2147483005',
+  )
+  assert.match(
+    css,
+    /\[class\*="_backdrop_19zw2_"\]\[role="dialog"\][^{]*\{z-index:2147483010!important;background:transparent!important;/,
+    'ImageLightbox 整层应抬到纹理壁纸之上且不加白层底色',
+  )
+  assert.match(css, /\[class\*="_mask_"\]:has\(~ img\)\{z-index:0!important;\}/, '遮罩必须在预览图下面')
+  assert.match(css, /\[class\*="_image_19zw2_"\][^{]*\{position:relative!important;z-index:1!important;opacity:1!important;filter:none!important;\}/, '预览图必须在遮罩之上且不受滤镜/透明度衰减')
+
+  // 即使挂上真实 ImageLightbox DOM，也不能给 _backdrop_19zw2_2 / img / mask 打上毛玻璃白层类
+  const lightbox = dom.document.createElement('div')
+  lightbox.className = '_backdrop_19zw2_2'
+  lightbox._rect = { top: 0, left: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }
+  lightbox.setAttribute('role', 'dialog')
+  lightbox.setAttribute('aria-modal', 'true')
+  const stage = dom.document.createElement('div')
+  stage.className = '_stage_19zw2_9'
+  const mask = dom.document.createElement('div')
+  mask.className = '_mask_19zw2_19'
+  const img = dom.document.createElement('img')
+  img.className = '_image_19zw2_26'
+  stage.appendChild(mask)
+  stage.appendChild(img)
+  lightbox.appendChild(stage)
+  dom.body.appendChild(lightbox)
+  dom.flushMutations()
+
+  assert.equal(lightbox.classList.contains('__dshui-frost-panel'), false, '全屏灯箱不应挂面板毛玻璃类')
+  assert.equal(mask.classList.contains('__dshui-frost-panel'), false)
+  assert.equal(img.classList.contains('__dshui-frost-surface'), false)
+})
+
 
 
 
