@@ -3982,3 +3982,71 @@ test('1.0.0-preview：从关闭切回静态模式后方块光标与思维链监�
   assert.equal(caret.style.display, 'block', '聚焦输入框时方块光标必须立刻显示')
 })
 
+test('1.0.0-preview：控制面板分区与毛玻璃视效同步（胶囊与面板）', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { mode: 'backdrop' })
+  await flush()
+
+  const css = styleTagOf(dom).textContent
+  assert.ok(css.includes('body.__dshui-frost #__dshui-switcher{'), '静态样式表应含控制面板毛玻璃规则')
+  assert.ok(css.includes('body[data-ds-dark-theme].__dshui-frost #__dshui-switcher{'), '深色下应保留控制面板磨砂规则')
+  assert.ok(css.includes('#__dshui-switcher .__dshui-section{'), '应定义分区卡片样式')
+
+  const pill = pillOf(dom)
+  assert.ok(String(pill.style.getPropertyValue('backdrop-filter')).includes('blur(12px)'), '开启毛玻璃时胶囊应带 backdrop-filter')
+
+  const box = api.switcher()
+  assert.ok(box, '面板应正常打开')
+  assert.ok(box.querySelector('[data-section="mode"]'), '应有「模式与壁纸」分区')
+  assert.ok(box.querySelector('[data-section="system"]'), '应有「开屏与系统」分区')
+  assert.ok(box.querySelector('[data-section="frost"]'), '应有「毛玻璃与对话视效」分区')
+  assert.ok(String(box.style.getPropertyValue('backdrop-filter')).includes('blur(13px)'), '面板自身应应用 DSH 面板模糊')
+
+  const frostToggle = box.querySelector('[data-frost-toggle]')
+  frostToggle._listeners.click[0]({ type: 'click', target: frostToggle, stopPropagation() {} })
+  const updated = dom.document.getElementById('__dshui-switcher')
+  assert.equal(updated.style.getPropertyValue('backdrop-filter'), 'none', '关闭毛玻璃后面板模糊应随之关闭')
+  assert.equal(pill.style.getPropertyValue('backdrop-filter'), 'none', '关闭毛玻璃后胶囊模糊也应关闭')
+})
+
+test('1.0.0-preview：输入框占位提示文案改写与关闭模式还原', async () => {
+  const dom = buildChatDom()
+  const hostBox = dom.textarea.parentNode || dom.body
+  const ph = dom.document.createElement('div')
+  ph.setAttribute('data-composer-placeholder', 'true')
+  ph.textContent = '发消息或创建任务, / 调用指令, @ 文件或对话'
+  hostBox.appendChild(ph)
+
+  const planPh = dom.document.createElement('div')
+  planPh.setAttribute('data-composer-placeholder', 'true')
+  planPh.textContent = '描述你的任务以生成计划'
+  hostBox.appendChild(planPh)
+
+  dom.textarea.setAttribute('data-composer-input', 'true')
+  dom.textarea.setAttribute('data-placeholder', '描述你想要构建的内容, / 调用指令, @ 文件或对话')
+
+  const { api } = runClient(dom, { mode: 'backdrop' })
+  await flush()
+
+  const targetText = '对话或创建任务 | “/” 调用指令，“@” 引用文件或会话，单击“Enter”发送，双击“Esc”终止'
+  assert.equal(ph.textContent, targetText, '默认输入占位提示应被替换为新提示文案')
+  assert.equal(dom.textarea.getAttribute('data-placeholder'), targetText, 'data-placeholder 属性也应同步替换')
+  assert.equal(planPh.textContent, '描述你的任务以生成计划', 'plan/goal 等特殊上下文占位不得被误改')
+
+  // 动态重新挂载时（如清空输入后重新渲染 placeholder）也能立即同步
+  const ph2 = dom.document.createElement('div')
+  ph2.setAttribute('data-composer-placeholder', 'true')
+  ph2.textContent = '发消息或创建任务, / 调用指令, @ 文件或对话'
+  hostBox.appendChild(ph2)
+  dom.flushMutations()
+  assert.equal(ph2.textContent, targetText, 'DOM 变更后新增占位节点应立即更新')
+
+  // 关闭模式卸载：还原原始提示文案
+  api.setMode('off')
+  dom.advance(600)
+  await flush()
+  assert.equal(ph.textContent, '发消息或创建任务, / 调用指令, @ 文件或对话', '关闭插件后应还原原始占位文案')
+  assert.equal(dom.textarea.getAttribute('data-placeholder'), '描述你想要构建的内容, / 调用指令, @ 文件或对话')
+})
+
+
