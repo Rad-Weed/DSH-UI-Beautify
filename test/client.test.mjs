@@ -4028,7 +4028,7 @@ test('1.0.0-preview：输入框占位提示文案改写与关闭模式还原', a
   const { api } = runClient(dom, { mode: 'backdrop' })
   await flush()
 
-  const targetText = '对话或创建任务 | “/” 调用指令，“@” 引用文件或会话，单击“Enter”发送，双击“Esc”终止'
+  const targetText = '对话或创建任务 \\\\ “/” 调用指令，“@” 引用文件或会话 \\\\ 单击“Enter”发送，双击“Esc”终止'
   assert.equal(ph.textContent, targetText, '默认输入占位提示应被替换为新提示文案')
   assert.equal(dom.textarea.getAttribute('data-placeholder'), targetText, 'data-placeholder 属性也应同步替换')
   assert.equal(planPh.textContent, '描述你的任务以生成计划', 'plan/goal 等特殊上下文占位不得被误改')
@@ -4048,5 +4048,52 @@ test('1.0.0-preview：输入框占位提示文案改写与关闭模式还原', a
   assert.equal(ph.textContent, '发消息或创建任务, / 调用指令, @ 文件或对话', '关闭插件后应还原原始占位文案')
   assert.equal(dom.textarea.getAttribute('data-placeholder'), '描述你想要构建的内容, / 调用指令, @ 文件或对话')
 })
+
+test('1.0.0-preview：对话宽度记忆支持 >920px 宽屏、列宽变化重算且拖拽时不抢写', async () => {
+  const dom = buildChatDom()
+  const root = dom.document.createElement('div')
+  root.className = 'an3WzG_root'
+  const convBody = dom.document.createElement('div')
+  convBody.className = 'an3WzG_body'
+  convBody.offsetWidth = 1800
+  root.appendChild(convBody)
+  dom.panel.appendChild(root)
+
+  // 用户在宽屏下保存了 1240px 对话宽度：绝不能被删档或强压到 920px
+  dom.window.localStorage.setItem('dsh.conversation.contentWidth', '1240')
+  runClient(dom, { mode: 'backdrop' })
+  await flush()
+
+  assert.equal(dom.window.localStorage.getItem('dsh.conversation.contentWidth'), '1240', '>920px 存档不得被清除')
+  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '宽屏应按完整记忆宽度恢复')
+
+  const fireResize = () => {
+    for (const fn of (dom.window._listeners.resize || []).slice()) fn({ type: 'resize' })
+  }
+
+  // 分屏/打开右侧待办面板导致列宽缩窄 → 暂时钳制，但不覆盖 localStorage
+  convBody.offsetWidth = 760
+  fireResize()
+  dom.advance(400)
+  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '728px', '窄列应临时保护不撑破（760 - 32）')
+  assert.equal(dom.window.localStorage.getItem('dsh.conversation.contentWidth'), '1240', '窄列期间不得改写用户记忆档')
+
+  // 关闭右侧面板恢复宽列 → 必须能自动弹回完整 1240px（不能被 widthHydrated 卡死在 728px）
+  convBody.offsetWidth = 1800
+  fireResize()
+  dom.advance(400)
+  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '恢复宽列后应自动弹回 1240px')
+
+  // 用户正在拖拽宽手柄期间，resize/mutation 不得把宽度抢写回旧档
+  const handle = dom.document.createElement('div')
+  handle.setAttribute('data-width-handle', 'right')
+  handle.setAttribute('data-dragging', 'true')
+  convBody.appendChild(handle)
+  root.style.setProperty('--dsh-chat-user-width', '1380px')
+  fireResize()
+  dom.advance(400)
+  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1380px', '拖拽手柄期间不得抢写宽度变量')
+})
+
 
 
