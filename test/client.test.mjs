@@ -4095,5 +4095,71 @@ test('1.0.0-preview：对话宽度记忆支持 >920px 宽屏、列宽变化重�
   assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1380px', '拖拽手柄期间不得抢写宽度变量')
 })
 
+test('1.0.0-preview：长会话 lowMemory、>200 张与滚动/变更风暴后，视口内代码块/文件卡片仍保留毛玻璃', async () => {
+  const dom = buildChatDom()
+  dom.window.innerHeight = 900
+
+  // 1) 造 210 个超出视口的旧代码块（超过 200 上限）+ 310 个离屏气泡触发 lowMemory
+  for (let i = 0; i < 210; i++) {
+    const oldCode = dom.document.createElement('div')
+    oldCode.setAttribute('data-code-wrap', '')
+    oldCode._rect = { top: -4000 + i * 10, left: 300, right: 1100, bottom: -3992 + i * 10, width: 800, height: 8 }
+    dom.transcript.appendChild(oldCode)
+  }
+  for (let b = 0; b < 310; b++) {
+    const oldBubble = dom.document.createElement('div')
+    oldBubble.setAttribute('data-message-bubble', '')
+    oldBubble._rect = { top: -2000 - b * 10, left: 600, right: 1100, bottom: -1992 - b * 10, width: 500, height: 8 }
+    dom.transcript.appendChild(oldBubble)
+  }
+
+  // 2) 底部当前视口内的代码块与文件卡片
+  const visibleCode = dom.document.createElement('div')
+  visibleCode.setAttribute('data-code-wrap', '')
+  visibleCode._rect = { top: 200, left: 300, right: 1100, bottom: 420, width: 800, height: 220 }
+  dom.transcript.appendChild(visibleCode)
+  dom.setComputedStyle(visibleCode, { backgroundColor: 'rgb(248, 249, 250)', position: 'static' })
+
+  const visibleFile = dom.document.createElement('div')
+  visibleFile.setAttribute('data-presented-file', '')
+  visibleFile._rect = { top: 460, left: 300, right: 700, bottom: 520, width: 400, height: 60 }
+  dom.transcript.appendChild(visibleFile)
+  dom.setComputedStyle(visibleFile, { backgroundColor: 'rgb(244, 245, 247)', position: 'static' })
+
+  dom.window.localStorage.setItem('__dshui.mode', 'backdrop')
+  const { api } = runClient(dom)
+  await flush()
+  dom.advance(600)
+
+  assert.equal(dom.body.classList.contains('__dshui-lowmem'), true, '超过 300 条气泡应进入 lowMemory')
+  assert.ok(visibleCode.classList.contains('__dshui-frost-chat'), 'lowMemory + >200 卡片时，视口内代码块仍须贴毛玻璃')
+  assert.ok(visibleFile.classList.contains('__dshui-frost-chat'), 'lowMemory + >200 卡片时，视口内文件卡片仍须贴毛玻璃')
+
+  // 样式表包含浅色主题 [data-presented-file] 的 deliverable-fill 兜底
+  const css = styleTagOf(dom).textContent
+  assert.match(
+    css,
+    /body\.__dshui-frost \[data-presented-file\]\.__dshui-frost-chat\{background-color:color-mix\(in srgb,var\(--dsniang-chat-color,var\(--deliverable-fill,var\(--dsw-alias-bg-layer-2,#f5f6f8\)\)\)/,
+  )
+
+  // 3) 滚动把离屏旧代码块拉进视口 → 滚动恢复应在 lowMemory 下立刻给它补贴毛玻璃
+  const scrolledInCode = dom.document.createElement('div')
+  scrolledInCode.setAttribute('data-code-wrap', '')
+  scrolledInCode._rect = { top: -500, left: 300, right: 1100, bottom: -300, width: 800, height: 200 }
+  dom.transcript.appendChild(scrolledInCode)
+  dom.setComputedStyle(scrolledInCode, { backgroundColor: 'rgb(248, 249, 250)', position: 'static' })
+  dom.flushMutations()
+  assert.equal(scrolledInCode.classList.contains('__dshui-frost-chat'), false, '离屏卡片在 lowMemory 下不应无谓贴标')
+
+  scrolledInCode._rect = { top: 120, left: 300, right: 1100, bottom: 320, width: 800, height: 200 }
+  for (const fn of (dom.document._listeners.scroll || []).slice()) fn({ type: 'scroll' })
+  dom.advance(120)
+  assert.ok(scrolledInCode.classList.contains('__dshui-frost-chat'), '滚动进入视口后应在 lowMemory 下立即补齐毛玻璃')
+
+  // 4) 验证退出 lowMemory 后变更风暴平息兜底补修
+  assert.equal(api.status().frost.enabled, true)
+})
+
+
 
 

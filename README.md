@@ -122,7 +122,7 @@ node test/client.test.mjs    # client 侧（fake DOM）
 powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 ```
 
-当前测试：host **32/32** · client **122/122**。
+当前测试：host **32/32** · client **123/123**。
 
 ## 版本
 
@@ -131,10 +131,11 @@ powershell -ExecutionPolicy Bypass -File tools/build-dist.ps1  # 出 zip
 - **控制面板分区与磨砂**：控制面板按「模式与壁纸」「开屏与系统」「毛玻璃与对话视效」重新分区并统一标签/滑块对齐、随视口限制高度防裁切；同步为控制面板、分区卡片与左上角胶囊补齐 `backdrop-filter` 磨砂玻璃视效。
 - **输入占位提示定制**：将默认/新会话输入框占位提示替换为 `对话或创建任务 \\ “/” 调用指令，“@” 引用文件或会话 \\ 单击“Enter”发送，双击“Esc”终止`（保留 `/plan`、`/goal` 等特殊占位，关闭模式时完整还原）。
 - **对话宽度记忆修复**：移除错误删除 `> 920px` `dsh.conversation.contentWidth` 存档及硬编码 `920px` 上限的限制，改为与 DSH 一致的列宽公式并在会话/分屏变化后实时同步、自动重绑新 `ResizeObserver`（拖拽手柄期间不抢写）。
+- **长会话卡片毛玻璃恢复**：修复 `lowMemory` 降级、`>200` 卡片正序截断及变更风暴平息未重扫导致长会话/多智能体会话中代码块（`[data-code-wrap]` / `.md-code-block`）与文件卡片（`[data-presented-file]`）丢失 `__dshui-frost-chat` 变成实心白底的问题，并补齐浅色主题 `[data-presented-file]` 变量兜底。
 - **按钮悬停深浅统一**：将壁纸/毛玻璃模式下分散的 `--dsw-alias-interactive-bg-hover-solid`、`--dsw-alias-button-floating-hover`、`--dsw-alias-card-fill-hover`、`--dsw-alias-fill-l1` 与若干直接引用 `--dsw-alias-bg-layer-*` 的悬停样式统一为浅色 `rgba(38,49,72,.08)` / 深色 `rgba(255,255,255,.10)`，并为插件控制面板与左上角胶囊补齐一致的悬停过渡反馈。
 - **图片预览修复**：移除 `_backdrop_19zw2_` / `_mask_19zw2_` 对全屏遮罩层序的误匹配，抬升 `ImageLightbox` 容器并保持遮罩位于预览图下方，修复会话中点开上传图片变灰变浅的问题。
 - **切图、控件与模式恢复修复**：排除淡入/交叉淡化/2 秒预览期对 `layerHealth()` 透明态的误判自愈（修复纹理模式下切换 `deepseek` / `deepseek 黑白无水面` 被自愈打断的问题），为 `setImage()` 补齐序列防抖、跨淡化浓度同步，以及「壁纸清晰度」与「自动选择」按钮高亮联动；修复从「关闭」切回「静态」后方块光标与思维链监听未重新绑定的问题。
-- host 32/32 · client 122/122。
+- host 32/32 · client 123/123。
 
 ### v0.9.16（2026-12-06）
 - **rc.5 界面与选择器完善**：补充 `mP3x-q_mainPanel` / `mP3x-q_bottomRow`、`olCj9W_detail` / `saveFooter`、`an3WzG_embeddedBody`、侧栏视图与 forge 面板等背景透明化；移除 `V7pFBG_pageBar *` / `pageHead *` 通配规则，恢复页头按钮与标签背景；补充 `[data-message-bubble]`、`_mask_1ytzq_` / `_mask_19zw2_`、以及消除模态框双重遮罩；对话列宽优先遵循 `--dsh-conversation-column-width`。
