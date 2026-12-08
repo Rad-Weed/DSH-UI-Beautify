@@ -4160,6 +4160,23 @@ test('1.0.0-preview：长会话 lowMemory、>200 张与滚动/变更风暴后，
   assert.equal(api.status().frost.enabled, true)
 })
 
+test('1.0.0-preview：发送键 hover 样式不得误匹配「待发送附件」轨道或「插话发送」输入框（防整行蓝条）', async () => {
+  const dom = buildChatDom()
+  runClient(dom)
+  await flush()
+
+  const css = styleTagOf(dom).textContent
+  assert.equal(
+    css.includes('[aria-label*="发送"]'),
+    false,
+    '禁止再使用宽泛的 [aria-label*="发送"]（会误中待发送附件轨道与插话发送输入框导致整行变蓝）',
+  )
+  assert.ok(
+    css.includes('[data-composer-card] button[class*="_primary"]:hover:not(:disabled)'),
+    '发送按钮本身仍应精确按 button 兜底',
+  )
+})
+
 
 
 
