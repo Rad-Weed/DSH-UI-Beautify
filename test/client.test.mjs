@@ -4177,6 +4177,57 @@ test('1.0.0-preview：发送键 hover 样式不得误匹配「待发送附件」
   )
 })
 
+test('1.0.0-preview：回答问题气泡（QuestionReplyBubble）外层 bubbleWidth 不得被贴毛玻璃变方', async () => {
+  const dom = buildChatDom()
+  dom.window.innerHeight = 900
+
+  // 模拟 DSH 问询回答结构：data-chat-flow-kind="user" > .BfLV8a_row > .BfLV8a_bubbleWidth > ._bubble_1sgyj_1.BfLV8a_bubble
+  const flowItem = dom.document.createElement('div')
+  flowItem.setAttribute('data-chat-flow-kind', 'user')
+  const row = dom.document.createElement('div')
+  row.className = 'BfLV8a_row'
+  row.setAttribute('data-question-reply', 'call-1')
+  const widthWrap = dom.document.createElement('div')
+  widthWrap.className = 'BfLV8a_bubbleWidth'
+  widthWrap._rect = { top: 260, left: 600, right: 1180, bottom: 400, width: 580, height: 140 }
+  const innerBubble = dom.document.createElement('div')
+  innerBubble.className = '_bubble_1sgyj_1 BfLV8a_bubble'
+  innerBubble._rect = { top: 260, left: 600, right: 1180, bottom: 400, width: 580, height: 140 }
+  dom.setComputedStyle(widthWrap, { backgroundColor: 'rgba(0, 0, 0, 0)', position: 'static' })
+  dom.setComputedStyle(innerBubble, { backgroundColor: 'rgb(238, 244, 255)', position: 'static' })
+  widthWrap.appendChild(innerBubble)
+  row.appendChild(widthWrap)
+  flowItem.appendChild(row)
+  dom.transcript.appendChild(flowItem)
+
+  dom.window.localStorage.setItem('__dshui.mode', 'backdrop')
+  runClient(dom)
+  await flush()
+  dom.advance(600)
+
+  // 滚动恢复（包含 elementsFromPoint 命中外层角落 + semantic querySelector 兜底）都不得给 BfLV8a_bubbleWidth 贴标
+  innerBubble.classList.remove('__dshui-frost-surface')
+  widthWrap.classList.remove('__dshui-frost-surface')
+  const origFromPoint = dom.document.elementsFromPoint
+  dom.document.elementsFromPoint = () => [widthWrap]
+  try {
+    for (const fn of (dom.document._listeners.scroll || []).slice()) fn({ type: 'scroll' })
+    dom.advance(120)
+  } finally {
+    dom.document.elementsFromPoint = origFromPoint
+  }
+
+  assert.equal(
+    widthWrap.classList.contains('__dshui-frost-surface'),
+    false,
+    '外层方形定宽容器 .BfLV8a_bubbleWidth 绝不能被贴 __dshui-frost-surface（否则气泡四周出现白方角）',
+  )
+  assert.ok(
+    innerBubble.classList.contains('__dshui-frost-surface'),
+    '真正带圆角的内层 .BfLV8a_bubble 必须保持毛玻璃',
+  )
+})
+
 
 
 
