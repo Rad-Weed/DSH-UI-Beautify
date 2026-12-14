@@ -3788,13 +3788,13 @@ test('防闪与卸载清理：变更风暴期间仍运行即时链抢修，且�
   assert.equal(layerOf(dom), null)
 })
 
-test('1.0.0-preview：实机参数默认值、可反向关掉与按钮悬停深浅统一', async () => {
+test('1.0.0：实机参数默认值、可反向关掉与按钮悬停深浅统一', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.0.0-preview')
+  assert.equal(st.version, '1.0.0')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
   assert.equal(st.opacity, 0.35)
@@ -4229,7 +4229,7 @@ test('1.0.0-preview：回答问题气泡（QuestionReplyBubble）外层 bubbleWi
   )
 })
 
-test('1.0.0-preview (0.3.0-rc.2)：嵌套 placeholder slot 子节点不得被 textContent 覆写销毁，且新构建类名与页面全量适配', async () => {
+test('1.0.0 (0.3.0-rc.2)：嵌套 placeholder slot 子节点不得被 textContent 覆写销毁，且新构建类名与页面全量适配', async () => {
   const dom = buildChatDom()
   const hostBox = dom.textarea.parentNode || dom.body
 
