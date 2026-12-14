@@ -4065,7 +4065,8 @@ test('1.0.0-preview：对话宽度记忆支持 >920px 宽屏、列宽变化重�
   await flush()
 
   assert.equal(dom.window.localStorage.getItem('dsh.conversation.contentWidth'), '1240', '>920px 存档不得被清除')
-  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '宽屏应按完整记忆宽度恢复')
+  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '宽屏应按完整记忆宽度直接写到 .an3WzG_body（0.3.0 inherits:false）')
+  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '', '父层 .an3WzG_root 不应持有 --dsh-chat-user-width')
 
   const fireResize = () => {
     for (const fn of (dom.window._listeners.resize || []).slice()) fn({ type: 'resize' })
@@ -4075,24 +4076,24 @@ test('1.0.0-preview：对话宽度记忆支持 >920px 宽屏、列宽变化重�
   convBody.offsetWidth = 760
   fireResize()
   dom.advance(400)
-  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '728px', '窄列应临时保护不撑破（760 - 32）')
+  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '728px', '窄列应临时保护不撑破（760 - 32）')
   assert.equal(dom.window.localStorage.getItem('dsh.conversation.contentWidth'), '1240', '窄列期间不得改写用户记忆档')
 
   // 关闭右侧面板恢复宽列 → 必须能自动弹回完整 1240px（不能被 widthHydrated 卡死在 728px）
   convBody.offsetWidth = 1800
   fireResize()
   dom.advance(400)
-  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '恢复宽列后应自动弹回 1240px')
+  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '1240px', '恢复宽列后应自动弹回 1240px')
 
   // 用户正在拖拽宽手柄期间，resize/mutation 不得把宽度抢写回旧档
   const handle = dom.document.createElement('div')
   handle.setAttribute('data-width-handle', 'right')
   handle.setAttribute('data-dragging', 'true')
   convBody.appendChild(handle)
-  root.style.setProperty('--dsh-chat-user-width', '1380px')
+  convBody.style.setProperty('--dsh-chat-user-width', '1380px')
   fireResize()
   dom.advance(400)
-  assert.equal(root.style.getPropertyValue('--dsh-chat-user-width'), '1380px', '拖拽手柄期间不得抢写宽度变量')
+  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '1380px', '拖拽手柄期间不得抢写宽度变量')
 })
 
 test('1.0.0-preview：长会话 lowMemory、>200 张与滚动/变更风暴后，视口内代码块/文件卡片仍保留毛玻璃', async () => {
@@ -4226,6 +4227,78 @@ test('1.0.0-preview：回答问题气泡（QuestionReplyBubble）外层 bubbleWi
     innerBubble.classList.contains('__dshui-frost-surface'),
     '真正带圆角的内层 .BfLV8a_bubble 必须保持毛玻璃',
   )
+})
+
+test('1.0.0-preview (0.3.0-rc.2)：嵌套 placeholder slot 子节点不得被 textContent 覆写销毁，且新构建类名与页面全量适配', async () => {
+  const dom = buildChatDom()
+  const hostBox = dom.textarea.parentNode || dom.body
+
+  // 1) 模拟 DSH 0.3.0-rc.2 DraftEditor 结构：<div data-composer-placeholder><span data-slot="conversation.input.placeholder">TEXT</span></div>
+  const ph = dom.document.createElement('div')
+  ph.setAttribute('data-composer-placeholder', 'true')
+  const slotSpan = dom.document.createElement('span')
+  slotSpan.setAttribute('data-slot', 'conversation.input.placeholder')
+  const textNode = {
+    nodeType: 3,
+    nodeValue: '发消息或创建任务, / 调用指令, @ 文件或对话',
+    isConnected: true,
+    childNodes: [],
+    _markConnected(flag) { this.isConnected = !!flag },
+    get textContent() { return this.nodeValue },
+    set textContent(v) { this.nodeValue = String(v) },
+  }
+  slotSpan.childNodes.push(textNode)
+  ph.appendChild(slotSpan)
+  hostBox.appendChild(ph)
+
+  const { api } = runClient(dom, { mode: 'backdrop' })
+  await flush()
+
+  const targetText = '对话或创建任务 \\\\ “/” 调用指令，“@” 引用文件或会话 \\\\ 单击“Enter”发送，双击“Esc”终止'
+  assert.equal(ph.childNodes[0], slotSpan, 'React slot <span> 子节点必须保持挂载在 placeholder 容器内，绝不能被 .textContent= 销毁')
+  assert.equal(slotSpan.childNodes[0], textNode, '原始 TextNode 引用必须保持不变（否则 unmount 时 removeChild 抛 NotFoundError）')
+  assert.equal(textNode.nodeValue, targetText, '叶子文本节点内容应被更新为提示文案')
+
+  // 2) 检查 0.3.0-rc.2 新选择器与 CSS 变量适配
+  const css = styleTagOf(dom).textContent
+  assert.match(css, /Zz70EW_backdrop/)
+  assert.match(css, /Zz70EW_mask/)
+  assert.match(css, /Zz70EW_image/)
+  assert.match(css, /Zz70EW_close/)
+  assert.match(css, /_4xPJAW|_material"\]/)
+  assert.match(css, /i9XceG_submenu/)
+  assert.match(css, /IeL-4W_toast/)
+  assert.match(css, /button\[class\*="_iconButton"\]/)
+  assert.match(css, /_acXkG_page/)
+  assert.match(css, /eciBTa_root/)
+  assert.match(css, /O9N_wq_root/)
+  assert.match(css, /-PnIza_page/)
+  assert.match(css, /_i1n9a_root/)
+  assert.match(css, /--dsh-chat-content-width-resolved/)
+
+  // 3) 真实 Zz70EW_* 灯箱 DOM 不得被打上毛玻璃白层类
+  const lightbox = dom.document.createElement('div')
+  lightbox.className = 'Zz70EW_backdrop'
+  lightbox._rect = { top: 0, left: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }
+  lightbox.setAttribute('role', 'dialog')
+  lightbox.setAttribute('aria-modal', 'true')
+  const mask = dom.document.createElement('div')
+  mask.className = 'Zz70EW_mask'
+  const img = dom.document.createElement('img')
+  img.className = 'Zz70EW_image'
+  lightbox.appendChild(mask)
+  lightbox.appendChild(img)
+  dom.body.appendChild(lightbox)
+  dom.flushMutations()
+  assert.equal(lightbox.classList.contains('__dshui-frost-panel'), false, 'Zz70EW_backdrop 灯箱不应挂面板毛玻璃类')
+  assert.equal(mask.classList.contains('__dshui-frost-panel'), false)
+
+  // 4) 关闭插件卸载时恢复原占位 TextNode，且仍不破坏 <span> 子节点
+  api.setMode('off')
+  dom.advance(600)
+  await flush()
+  assert.equal(ph.childNodes[0], slotSpan, '卸载恢复期间同样不得破坏 <span> 子节点')
+  assert.equal(textNode.nodeValue, '发消息或创建任务, / 调用指令, @ 文件或对话')
 })
 
 
