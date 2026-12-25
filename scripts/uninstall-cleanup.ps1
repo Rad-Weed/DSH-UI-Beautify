@@ -79,7 +79,20 @@ $installed   = Join-Path $ProfileDir ('node_modules\' + $PackageName)
 function Test-ReferencedInFile {
   param([string]$FilePath, [string]$Needle)
   if (-not (Test-Path $FilePath)) { return $false }
-  try { return ([System.IO.File]::ReadAllText($FilePath).IndexOf($Needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) } catch { return $false }
+  try {
+    if ([IO.Path]::GetFileName($FilePath) -ieq 'package.json') {
+      $doc = [System.IO.File]::ReadAllText($FilePath) | ConvertFrom-Json
+      $hit = $false
+      foreach ($bag in @($doc.dependencies, $doc.devDependencies, $doc.optionalDependencies)) {
+        if ($bag -and $bag.PSObject.Properties.Match($Needle).Count -gt 0) { $hit = $true }
+      }
+      if ($doc.dsh -and $doc.dsh.profile -and ($doc.dsh.profile.bundles -contains $Needle)) { $hit = $true }
+      return $hit
+    }
+    return ([System.IO.File]::ReadAllText($FilePath).IndexOf($Needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+  } catch {
+    throw ('无法读取或解析引用文件（拒绝按未引用处理）：' + $FilePath + '：' + $_.Exception.Message)
+  }
 }
 
 function Get-ReferenceState {

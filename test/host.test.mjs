@@ -25,8 +25,6 @@ import plugin, {
   PLUGIN_VERSION,
   ROUTE_PREFIX,
   injectSplashBridge,
-  detectShellPatchInAsar,
-  resolveShellPatchAsarPath,
   normalizeImageName,
   DARK_IMAGE_NAME,
   listAvailableImages,
@@ -35,8 +33,6 @@ import plugin, {
   resolveBackgroundBytes,
   resolveDesktopImagePath,
   selfRejection,
-  restartAutoSnapshot,
-  armRestartInstaller,
 } from '../lib/index.js'
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -185,8 +181,6 @@ test('apply(): 注册路由并注入前端脚本', () => {
       `exact ${ROUTE_PREFIX}/client.js`,
       `exact ${ROUTE_PREFIX}/splash.html`,
       `exact ${ROUTE_PREFIX}/status.json`,
-      `exact ${ROUTE_PREFIX}/restart-status.json`,
-      `exact ${ROUTE_PREFIX}/restart-enable`,
       `exact ${ROUTE_PREFIX}/diag`,
       `exact ${ROUTE_PREFIX}/diag.json`,
     ].sort(),
@@ -631,6 +625,7 @@ test('开屏页路由：返回注入桥接脚本的 HTML（隐藏 mock/控制台
   assert.ok(html.includes('#mockApp,#d2console,#swCfg,#swCard{display:none!important}'), '集成态要隐藏 CFG 控制台/欢迎卡片/旧假界面')
   assert.ok(html.includes('dsh-startup:done'), '结束信号要回传给父页面')
   assert.ok(html.includes('sw-root'), '原开屏页内容要保留')
+  assert.ok(html.includes('stayPreview'), '桥接脚本应兜底关闭停留观察模式')
   assert.ok(html.includes('DSH11_SPLASH_API__'), '跳过消息要适配新开屏 API')
 })
 
@@ -666,87 +661,12 @@ test('路由 /client.js：出浏览器可执行的脚本', async () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'client.js' }), '脚本必须语法合法')
 })
 
-test('重启键集成：Cordis Host 下也能解析 app.asar（resourcesPath / execPath 向上 / 标准路径）', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dshui-asar-path-'))
-  const resources = path.join(dir, 'dsh', 'resources')
-  fs.mkdirSync(resources, { recursive: true })
-  const asar = path.join(resources, 'app.asar')
-  fs.writeFileSync(asar, 'x')
-  assert.equal(resolveShellPatchAsarPath({ resourcesPath: resources, execPath: '', env: {}, exists: fs.existsSync }), asar)
-  const runtimeDir = path.join(dir, 'dsh', 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin')
-  fs.mkdirSync(runtimeDir, { recursive: true })
-  const nodeExe = path.join(runtimeDir, 'node.exe')
-  fs.writeFileSync(nodeExe, '')
-  assert.equal(resolveShellPatchAsarPath({ resourcesPath: '', execPath: nodeExe, env: {}, exists: fs.existsSync }), asar, 'execPath 向上找 resources/app.asar')
-  const pf = path.join(dir, 'PF')
-  const pfResources = path.join(pf, 'DeepSeek Harness', 'resources')
-  fs.mkdirSync(pfResources, { recursive: true })
-  fs.writeFileSync(path.join(pfResources, 'app.asar'), 'x')
-  assert.equal(resolveShellPatchAsarPath({ resourcesPath: '', execPath: '', env: { ProgramFiles: pf }, exists: fs.existsSync }), path.join(pfResources, 'app.asar'), '标准安装路径兜底')
-  assert.equal(resolveShellPatchAsarPath({ resourcesPath: '', execPath: '', env: {}, exists: () => false }), '', '找不到返回空串')
-})
-
-test('重启键集成：detectShellPatchInAsar 只认 app.asar 尾部的补丁标记', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dshui-shell-patch-'))
-  const plain = path.join(dir, 'plain.asar')
-  fs.writeFileSync(plain, 'x'.repeat(200))
-  const patched = path.join(dir, 'patched.asar')
-  fs.writeFileSync(patched, 'x'.repeat(200) + '// >>> DSH-RESTART-BUTTON BEGIN >>>' + 'y'.repeat(40))
-  assert.equal(detectShellPatchInAsar(plain), false, '没有标记 → 未安装')
-  assert.equal(detectShellPatchInAsar(patched), true, '尾部有标记 → 已安装')
-  assert.equal(detectShellPatchInAsar(''), false, '空路径安全返回 false')
-})
-
-test('重启键集成：Electron asar 虚拟目录下，注入原始 fs 仍能读到补丁标记', () => {
-  // 模拟 Electron Host：普通 fs 把 app.asar 当目录（isFile=false），original-fs 才是真实文件。
-  const marker = Buffer.from('// DSH-RESTART-BUTTON BEGIN //')
-  const fakeFs = {
-    statSync: () => ({ isFile: () => true, size: marker.length }),
-    openSync: () => 1,
-    readSync: (fd, buffer, offset, length, position) => {
-      const start = position || 0
-      const end = Math.min(start + length, marker.length)
-      marker.copy(buffer, offset, start, end)
-      return end - start
-    },
-    closeSync: () => {},
-  }
-  assert.equal(detectShellPatchInAsar('C:/virtual/app.asar', { fs: fakeFs }), true)
-  assert.equal(
-    detectShellPatchInAsar('C:/virtual/app.asar', { fs: { statSync: () => ({ isFile: () => false, size: 0 }) } }),
-    false,
-    '普通 fs 的虚拟目录 → 安全返回 false',
-  )
-})
-
-test('重启键集成：restart-status.json 可查状态；restart-enable 只接受 POST + 动作头', async () => {
-  const { webServer } = boot()
-  const status = await callRoute(webServer, `${ROUTE_PREFIX}/restart-status.json`)
-  const payload = JSON.parse(status.body)
-  assert.equal(payload.ok, true)
-  assert.equal(typeof payload.patched, 'boolean')
-  assert.equal(typeof payload.desktop, 'boolean')
-  assert.equal(typeof payload.asarPath, 'string')
-  assert.ok(['node-fs', 'original-fs', 'no-asar'].includes(payload.rawAsarFs), 'rawAsarFs 必须是已知读取通道')
-  const wrongMethod = await callRoute(webServer, `${ROUTE_PREFIX}/restart-enable`, { method: 'GET' })
-  assert.equal(wrongMethod.statusCode, 405)
-  const noHeader = await callRoute(webServer, `${ROUTE_PREFIX}/restart-enable`, { method: 'POST' })
-  assert.equal(noHeader.statusCode, 403)
-  const prev = process.env.DSHUI_NO_SPAWN
-  process.env.DSHUI_NO_SPAWN = '1'
-  try {
-    const ok = await callRoute(webServer, `${ROUTE_PREFIX}/restart-enable`, {
-      method: 'POST',
-      headers: { 'x-dshui-action': 'restart-enable' },
-    })
-    assert.equal(ok.statusCode, 200)
-    const body = JSON.parse(ok.body)
-    assert.equal(typeof body.ok, 'boolean')
-    if (body.ok !== true) assert.ok(String(body.error || '').length > 0, '失败要带原因')
-  } finally {
-    if (prev === undefined) delete process.env.DSHUI_NO_SPAWN
-    else process.env.DSHUI_NO_SPAWN = prev
-  }
+test('v1.1.0 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'))
+  assert.equal(PLUGIN_VERSION, '1.1.0')
+  assert.equal(pkg.version, PLUGIN_VERSION)
+  const indexSrc = fs.readFileSync(path.join(PACKAGE_ROOT, 'lib', 'index.js'), 'utf8')
+  assert.doesNotMatch(indexSrc, /child_process|app\.asar|powershell|D:\\\\DSH/i, 'Host 不应残留重启/壳补丁/子进程或本机安装路径')
 })
 
 test('路由：跨站请求被栅栏拒掉', async () => {
@@ -760,7 +680,7 @@ test('路由：跨站请求被栅栏拒掉', async () => {
 
 test('卸载：ctx.effect 的 disposer 摘掉全部路由与注入', () => {
   const { webServer, root } = boot()
-  assert.equal(webServer.routes.size, 8)
+  assert.equal(webServer.routes.size, 6)
   assert.equal(webServer.taps.length, 1)
 
   for (const dispose of root.effects) dispose()
@@ -777,37 +697,6 @@ test('真实桌面图存在时可被解析（本机环境自检）', () => {
   assert.ok(resolved.bytes.length > 1000)
   assert.ok(['desktop', 'bundled'].includes(resolved.source))
   if (exists) assert.equal(resolved.source, 'desktop')
-})
-
-test('重启键自动准备（0.8.6）：dry-run / 已自动准备 / 已打补丁 / asar 缺失', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dshui-restart-auto-'))
-  const asar = path.join(root, 'resources', 'app.asar')
-  fs.mkdirSync(path.dirname(asar), { recursive: true })
-  fs.writeFileSync(asar, Buffer.alloc(4096, 0))
-  const marker = path.join(root, 'auto-marker.json')
-  const options = { asarPath: asar, markerFile: marker, argv: ['node.exe', 'D:\DSH\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\index.js'], env: { DSHUI_NO_SPAWN: '1', DSHUI_FORCE_AUTO: '1' } }
-
-  const dry = armRestartInstaller(options)
-  assert.equal(dry.ok, true)
-  assert.equal(dry.reason, 'dry-run', '测试模式只干跑，不 spawn')
-  assert.equal(dry.prepared, true)
-  const disabled = armRestartInstaller(Object.assign({}, options, { env: { DSHUI_NO_AUTO_RESTART: '1' } }))
-  assert.equal(disabled.reason, 'auto-disabled')
-
-  fs.writeFileSync(marker, JSON.stringify({
-    asarPath: asar,
-    asarMtimeMs: fs.statSync(asar).mtimeMs,
-    armedAt: Date.now(),
-  }))
-  const snap = restartAutoSnapshot({ asarPath: asar, markerFile: marker })
-  assert.equal(snap.prepared, true)
-  assert.equal(snap.reason, 'already-armed')
-
-  fs.appendFileSync(asar, '\n// DSH-RESTART-BUTTON BEGIN\n// <<< DSH-RESTART-BUTTON END\n')
-  const patched = restartAutoSnapshot({ asarPath: asar, markerFile: marker })
-  assert.equal(patched.patched, true)
-  assert.equal(patched.reason, 'already-patched')
-
 })
 
 test('深色壁纸（0.8.7）：只从桌面读、浅色候选列表不变；没有暗色图时返回空', () => {
@@ -852,4 +741,40 @@ test('loadCached 命中 mtime 缓存：多次请求 /client.js 与 /splash.html 
   assert.equal(s1.statusCode, 200)
   assert.equal(s2.statusCode, 200)
   assert.equal(s1.body, s2.body)
+})
+
+
+test('audit: selfRejection accepts same-origin IPv6 loopback', () => {
+  assert.equal(selfRejection({ headers: { host: '[::1]:52547', origin: 'http://[::1]:52547', 'sec-fetch-site': 'same-origin' } }), null)
+  assert.equal(selfRejection({ headers: { host: '[::1]:52547', origin: 'http://evil.example', 'sec-fetch-site': 'same-origin' } }), 403)
+})
+
+test('audit: image alias and label lookups ignore Object prototype keys', () => {
+  for (const key of ['__proto__', 'constructor', 'toString']) {
+    assert.equal(normalizeImageName(key), null)
+  }
+  assert.equal(normalizeImageName('deepseek 4k.png'), 'deepseek 4k.png')
+})
+
+test('audit: background ETag changes when same-length content changes', async () => {
+  const scratch = scratchDesktop('etag-audit')
+  const desktopFile = path.join(scratch.desktop, DESKTOP_IMAGE_NAME)
+  fs.writeFileSync(desktopFile, TINY_PNG)
+  const { webServer } = boot({ home: scratch.home })
+  const first = await callRoute(webServer, `${ROUTE_PREFIX}/bg.png`)
+  assert.equal(first.statusCode, 200)
+  const oldTag = String(first.headers.ETag)
+  const replacement = Buffer.from(TINY_PNG)
+  replacement[replacement.length - 1] ^= 0xff
+  fs.writeFileSync(desktopFile, replacement)
+  const second = await callRoute(webServer, `${ROUTE_PREFIX}/bg.png`, { headers: { 'if-none-match': oldTag } })
+  assert.equal(second.statusCode, 200, 'changed bytes must not reuse stale ETag')
+  assert.notEqual(String(second.headers.ETag), oldTag)
+  fs.rmSync(scratch.home, { recursive: true, force: true })
+})
+
+test('injectSplashBridge：支持 unhandledrejection 上报与 window.name cfg 兜底', () => {
+  const out = injectSplashBridge('<!doctype html><html><head></head><body></body></html>')
+  assert.ok(out.includes('unhandledrejection'), '桥接脚本应捕获异步拒绝并上报 error')
+  assert.ok(out.includes('__dshui_cfg='), '桥接脚本应支持从 window.name 读取 cfg（srcdoc 回退场景）')
 })

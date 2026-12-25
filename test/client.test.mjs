@@ -112,6 +112,7 @@ function layoutSnapshot(dom) {
     '__dshui-splash',
     '__dshui-welcome',
     '__dshui-send-caps',
+    '__dshui-focus-ring-box',
   ])
   const walk = (node) => {
     const ours = node.nodeType === 1 && OURS.has(node.id)
@@ -3283,204 +3284,6 @@ test('开屏动画：面板里可以关/开，并写进 localStorage', async () 
 })
 
 
-const restartButtonOf = (dom) => {
-  // 按钮在 shadow DOM 里：document 查询看不到（与真实浏览器一致），要走 shadowRoot
-  const host = dom.document.querySelector('[data-windows-menu]')
-  const bar = host && host.shadowRoot && host.shadowRoot.querySelector('[role="menubar"]')
-  return (bar && bar.querySelectorAll('[data-dshui-restart-button]')[0]) || null
-}
-function clickRestartButton(dom) {
-  const button = restartButtonOf(dom)
-  assert.ok(button, '应先注入「重启」按钮')
-  const listeners = button._listeners.click || []
-  assert.ok(listeners.length > 0, '按钮应有 click 监听')
-  for (const handler of listeners.slice()) handler({ preventDefault() {}, stopPropagation() {} })
-}
-
-test('重启键（0.8.0）：桌面壳里往菜单栏「应用」「编辑」后面注入「重启」按钮', async () => {
-  const dom = buildChatDom()
-  const menu = attachWindowsMenu(dom)
-  const { api } = runClient(dom)
-  await flush()
-  const button = restartButtonOf(dom)
-  assert.ok(button, '应注入「重启」按钮')
-  assert.equal(menu.bar.childNodes[menu.bar.childNodes.length - 1], button, '按钮应排在「应用」「编辑」之后')
-  assert.equal(button.getAttribute('role'), 'menuitem')
-  assert.equal(button.textContent, 'Restart', '默认语言（非 zh）显示英文')
-  const snap = api.status().restart
-  assert.equal(snap.desktop, true)
-  assert.equal(snap.installed, true)
-  assert.equal(snap.bridge, 'missing', '壳补丁未装时桥应为 missing')
-  assert.match(api.diagnose(), /重启: 按钮已注入/)
-  assert.match(api.diagnose(), /壳补丁缺失/)
-})
-
-test('重启键：中文页面显示「重启」；壳补丁可用时点击 → window.dshDesktop.restart()', async () => {
-  const dom = buildChatDom()
-  attachWindowsMenu(dom, { lang: 'zh-CN' })
-  let calls = 0
-  dom.window.dshDesktop = {
-    restart() {
-      calls += 1
-      return Promise.resolve({ ok: true })
-    },
-  }
-  const { api } = runClient(dom)
-  await flush()
-  const button = restartButtonOf(dom)
-  assert.equal(button.textContent, '重启')
-  assert.equal(api.status().restart.bridge, 'available')
-  clickRestartButton(dom)
-  assert.equal(calls, 1, '点击应调用桥')
-  assert.equal(api.status().restart.busy, true, '点击后进入「重启中…」')
-  assert.equal(restartButtonOf(dom).textContent, '重启中…')
-  await flush()
-  // ok:true = 主进程已安排 relaunch：设计上保持「重启中…」直到窗口关闭；10s 超时兜底才会恢复
-  assert.equal(api.status().restart.busy, true, 'ok 后保持重启中（窗口即将关闭）')
-  dom.advance(10000)
-  assert.equal(api.status().restart.busy, false, '超时兜底恢复')
-})
-
-test('重启键：壳补丁缺失时点击给明确提示（不静默失败）', async () => {
-  const dom = buildChatDom()
-  attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api } = runClient(dom)
-  await flush()
-  clickRestartButton(dom)
-  const toast = dom.document.querySelectorAll('[data-dshui-restart-toast]')[0]
-  assert.ok(toast, '应弹出提示浮层')
-  assert.match(toast.textContent, /桌面壳补丁/)
-  assert.equal(api.status().restart.lastError, 'missing-shell-patch')
-})
-
-test('重启键：面板里有「↻ 重启 DSH」入口；卸载会摘掉按钮与提示', async () => {
-  const dom = buildChatDom()
-  const menu = attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api, requested } = runClient(dom)
-  await flush()
-  const pill = pillOf(dom)
-  pill._listeners.click[0]({ type: 'click', target: pill, stopPropagation() {} })
-  const box = dom.document.querySelectorAll('#__dshui-switcher')[0]
-  assert.ok(box, '面板应打开')
-  const panelBtn = box.querySelector('[data-restart-button]')
-  assert.ok(panelBtn, '面板里应有重启入口')
-  panelBtn._listeners.click[0]({ preventDefault() {}, stopPropagation() {} })
-  await flush()
-  // 壳补丁缺失时，面板「重启」直接转成一键启用（不再只弹“去找脚本”提示）
-  assert.ok(requested.some((url) => String(url).includes('/restart-enable')), '面板按钮应触发一键启用')
-  assert.ok(dom.document.querySelectorAll('[data-dshui-restart-toast]')[0], '应给出启用提示')
-  api.uninstall()
-  assert.equal(restartButtonOf(dom), null, '卸载应摘掉菜单栏按钮')
-  assert.equal(dom.document.querySelectorAll('[data-dshui-restart-toast]').length, 0, '卸载应清掉提示')
-  assert.equal(menu.bar.querySelectorAll('[data-dshui-restart-button]').length, 0)
-})
-
-test('重启键：壳补丁缺失时面板有「启用重启键」按钮，点击会 POST 宿主启动随包安装器', async () => {
-  const dom = buildChatDom()
-  attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api, requested } = runClient(dom)
-  await flush()
-  const pill = pillOf(dom)
-  pill._listeners.click[0]({ type: 'click', target: pill, stopPropagation() {} })
-  const box = dom.document.querySelectorAll('#__dshui-switcher')[0]
-  assert.ok(box, '面板应打开')
-  const enable = box.querySelector('[data-restart-enable]')
-  assert.ok(enable, '缺壳补丁时面板应有「启用重启键」按钮')
-  assert.match(enable.textContent, /启用重启键/)
-  enable._listeners.click[0]({ type: 'click', target: enable, stopPropagation() {} })
-  await flush()
-  assert.ok(requested.some((url) => String(url).includes('/restart-enable')), '应请求宿主 restart-enable')
-  const toast = dom.document.querySelectorAll('[data-dshui-restart-toast]')[0]
-  assert.ok(toast, '应给出提示')
-  assert.match(toast.textContent, /安装器|已启用/)
-  assert.equal(api.status().restart.busy, false)
-})
-
-test('重启键：非 Windows 桌面壳环境完全跳过（网页版零侵入）', async () => {
-  const dom = buildChatDom()
-  dom.window.localStorage.setItem('__dshui.mode', 'off')
-  const before = layoutSnapshot(dom)
-  const { api } = runClient(dom)
-  await flush()
-  assert.equal(restartButtonOf(dom), null, '网页版不该注入按钮')
-  assert.equal(api.status().restart.desktop, false)
-  assert.match(api.diagnose(), /重启: 仅 Windows 桌面端/)
-  assert.equal(layoutSnapshot(dom), before, '跳过时不能改变页面布局')
-})
-
-test('重启键：检测到独立插件 dsh-restart-button 提供按钮时，不重复注入（避免双按钮）', async () => {
-  const dom = buildChatDom()
-  const menu = attachWindowsMenu(dom, { lang: 'zh-CN' })
-  // 模拟旧插件已经注入过按钮：菜单栏里有一个 [data-dsh-restart-button]
-  const legacy = dom.document.createElement('button')
-  legacy.setAttribute('data-dsh-restart-button', '')
-  legacy.textContent = '重启'
-  menu.bar.appendChild(legacy)
-  const { api } = runClient(dom)
-  await flush()
-  const bar = dom.document.querySelector('[data-windows-menu]').shadowRoot.querySelector('[role="menubar"]')
-  assert.equal(bar.querySelectorAll('[data-dshui-restart-button]').length, 0, '我们的插件不该再插一个按钮')
-  assert.equal(api.status().restart.suppressed, 'provided-by-dsh-restart-button')
-  assert.match(api.diagnose(), /按钮由独立插件 dsh-restart-button 提供/)
-})
-
-test('重启键：休眠恢复看护 —— 按钮被摘掉后，看护自动补回', async () => {
-  const dom = buildChatDom()
-  const menu = attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api } = runClient(dom)
-  await flush()
-  const first = restartButtonOf(dom)
-  assert.ok(first, '先确认按钮已注入')
-  // 模拟休眠恢复后只有第三个按钮被摘掉（应用/编辑还在）
-  menu.bar.removeChild(first)
-  assert.equal(restartButtonOf(dom), null)
-  dom.flushMutations()
-  const second = restartButtonOf(dom)
-  assert.ok(second, '看护应把按钮补回')
-  assert.notEqual(second, first, '补回的是新节点')
-  assert.equal(second.textContent, '重启')
-  assert.equal(menu.bar.childNodes[menu.bar.childNodes.length - 1], second, '补回后仍排在末尾')
-  const snap = api.status().restart
-  assert.equal(snap.installed, true)
-  assert.equal(snap.watchdog, true, '看护应在运行')
-  assert.equal(snap.repairs, 1, '看护应记一次补回')
-})
-
-test('重启键：休眠后标题栏整个重建 → 看护会在新菜单栏里重新注入', async () => {
-  const dom = buildChatDom()
-  const oldMenu = attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api } = runClient(dom)
-  await flush()
-  assert.ok(restartButtonOf(dom), '先确认按钮已注入')
-  // 模拟宿主重建整个 [data-windows-menu]（旧节点连同按钮一起被移除）
-  oldMenu.host.parentNode.removeChild(oldMenu.host)
-  assert.equal(restartButtonOf(dom), null)
-  const newMenu = attachWindowsMenu(dom, { lang: 'zh-CN' })
-  dom.advance(1600) // 看护的低频轮询兜底
-  const button = newMenu.bar.querySelectorAll('[data-dshui-restart-button]')[0]
-  assert.ok(button, '看护应在新菜单栏里补回按钮')
-  assert.equal(button.textContent, '重启')
-  const snap = api.status().restart
-  assert.equal(snap.installed, true)
-  assert.ok(snap.repairs >= 1, '应记录补回次数')
-})
-
-test('重启键：关闭壁纸/背景模式不摘重启键（只有真正卸载才摘）', async () => {
-  const dom = buildChatDom()
-  attachWindowsMenu(dom, { lang: 'zh-CN' })
-  const { api } = runClient(dom)
-  await flush()
-  assert.ok(restartButtonOf(dom), '先确认按钮已注入')
-  api.setMode('multiply')
-  dom.advance(600)
-  assert.ok(restartButtonOf(dom), '切到纹理模式后按钮仍在')
-  api.setMode('off')
-  dom.advance(600) // 等淡出 + uninstall 跑完
-  assert.ok(restartButtonOf(dom), '关闭壁纸模式后按钮应保留')
-  assert.equal(api.status().restart.installed, true)
-  api.uninstall()
-  assert.equal(restartButtonOf(dom), null, '真正卸载才摘按钮')
-})
 const welcomeOf = (dom) => dom.document.getElementById('__dshui-welcome')
 
 test('开屏后的 WELCOME BACK 卡片（0.8.0）：播完出现在右上角（下移避开顶部按钮），约 2.4s 自动淡出', async () => {
@@ -3788,13 +3591,13 @@ test('防闪与卸载清理：变更风暴期间仍运行即时链抢修，且�
   assert.equal(layerOf(dom), null)
 })
 
-test('1.0.0：实机参数默认值、可反向关掉与按钮悬停深浅统一', async () => {
+test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.0.0')
+  assert.equal(st.version, '1.1.0')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
   assert.equal(st.opacity, 0.35)
@@ -4076,7 +3879,7 @@ test('1.0.0-preview：对话宽度记忆支持 >920px 宽屏、列宽变化重�
   convBody.offsetWidth = 760
   fireResize()
   dom.advance(400)
-  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '728px', '窄列应临时保护不撑破（760 - 32）')
+  assert.equal(convBody.style.getPropertyValue('--dsh-chat-user-width'), '640px', '窄列按 rc.5 公式钳到 640px 下限')
   assert.equal(dom.window.localStorage.getItem('dsh.conversation.contentWidth'), '1240', '窄列期间不得改写用户记忆档')
 
   // 关闭右侧面板恢复宽列 → 必须能自动弹回完整 1240px（不能被 widthHydrated 卡死在 728px）
@@ -4300,6 +4103,413 @@ test('1.0.0 (0.3.0-rc.2)：嵌套 placeholder slot 子节点不得被 textConten
   assert.equal(ph.childNodes[0], slotSpan, '卸载恢复期间同样不得破坏 <span> 子节点')
   assert.equal(textNode.nodeValue, '发消息或创建任务, / 调用指令, @ 文件或对话')
 })
+
+test('1.0.3：高可见性鼠标点击与焦点轮廓默认开启、外扩留白、纯黑双向阴影、防跳框与热区修正', async () => {
+  const dom = buildChatDom()
+  const btn = dom.document.createElement('button')
+  btn.type = 'button'
+  btn.textContent = '已登录 DeepSeek'
+  btn._rect = { left: 100, top: 80, right: 220, bottom: 112, width: 120, height: 32 }
+  dom.body.appendChild(btn)
+
+  const iconBtn = dom.document.createElement('button')
+  iconBtn.type = 'button'
+  iconBtn.setAttribute('aria-label', '添加文件或调用指令')
+  iconBtn._rect = { left: 20, top: 500, right: 52, bottom: 532, width: 32, height: 32 }
+  const svg = dom.document.createElement('span')
+  iconBtn.appendChild(svg)
+  dom.body.appendChild(iconBtn)
+
+  // 模拟：打开新面板后，React 自动 focus 到下一面板第一项「设置」
+  const nextPanelFirst = dom.document.createElement('button')
+  nextPanelFirst.type = 'button'
+  nextPanelFirst.textContent = '设置'
+  nextPanelFirst._rect = { left: 40, top: 640, right: 160, bottom: 672, width: 120, height: 32 }
+  dom.body.appendChild(nextPanelFirst)
+
+  // 模拟：插件列表卡（.V7pFBG_cardLink > .V7pFBG_cardOpen + 右侧开关）
+  const card = dom.document.createElement('li')
+  card.className = 'V7pFBG_card V7pFBG_cardLink'
+  card._rect = { left: 320, top: 400, right: 980, bottom: 468, width: 660, height: 68 }
+  const cardOpen = dom.document.createElement('button')
+  cardOpen.type = 'button'
+  cardOpen.className = 'V7pFBG_cardTitle V7pFBG_cardOpen'
+  cardOpen.textContent = 'dsh-ui-beautify'
+  cardOpen._rect = { left: 372, top: 414, right: 482, bottom: 434, width: 110, height: 20 }
+  const cardSwitch = dom.document.createElement('button')
+  cardSwitch.type = 'button'
+  cardSwitch.setAttribute('role', 'switch')
+  cardSwitch._rect = { left: 930, top: 422, right: 966, bottom: 442, width: 36, height: 20 }
+  card.appendChild(cardOpen)
+  card.appendChild(cardSwitch)
+  dom.body.appendChild(card)
+
+  // 模拟：详情页顶部被 flex-direction:column 拉成整行长条的 `< 插件` 返回键（.V7pFBG_crumb）
+  const crumb = dom.document.createElement('button')
+  crumb.type = 'button'
+  crumb.className = 'V7pFBG_crumb'
+  crumb._rect = { left: 320, top: 48, right: 1020, bottom: 68, width: 700, height: 20 }
+  const crumbIcon = dom.document.createElement('span')
+  crumbIcon._rect = { left: 320, top: 50, right: 334, bottom: 64, width: 14, height: 14 }
+  const crumbText = dom.document.createElement('span')
+  crumbText._rect = { left: 340, top: 49, right: 368, bottom: 67, width: 28, height: 18 }
+  crumb.appendChild(crumbIcon)
+  crumb.appendChild(crumbText)
+  dom.body.appendChild(crumb)
+
+  const { api } = runClient(dom)
+  await flush()
+
+  // 1) 样式为纯黑框 + 向外向内淡化阴影，不含蓝色边框
+  assert.equal(api.status().focusRing.enabled, true)
+  assert.equal(api.status().focusRing.active, true)
+  assert.equal(dom.body.classList.contains('__dshui-focus-ring'), true)
+  const css = styleTagOf(dom).textContent
+  assert.match(css, /#__dshui-focus-ring-box\{/)
+  assert.match(css, /border:1\.5px solid rgba\(17,17,17,\.92\)/)
+  assert.match(css, /inset 0 0 7px 1px rgba\(0,0,0,\.24\)/)
+  assert.equal(css.includes('#0b57d0'), false, '不应再保留蓝色边框')
+  assert.equal(css.includes('#4d9bff'), false, '深色模式也不应保留蓝色边框')
+
+  // 2) 鼠标按下「已登录 DeepSeek」后，即使紧接着触发新面板第一项「设置」的 focusin，也不得跳框
+  dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
+  const box = dom.document.getElementById('__dshui-focus-ring-box')
+  assert.ok(box)
+  assert.equal(box.style.display, 'block')
+  assert.equal(box.style.left, '95px')
+  assert.equal(box.style.width, '130px')
+  dom.document.dispatchEvent({ type: 'focusin', target: nextPanelFirst })
+  assert.equal(box.style.left, '95px', '程序自动聚焦新面板第一项时绝不能抢走当前框')
+  assert.equal(box.style.top, '75px')
+
+  // 但用户真实按下 Tab 键触发的 focusin 仍能正常移动轮廓
+  dom.document.dispatchEvent({ type: 'keydown', key: 'Tab' })
+  dom.document.dispatchEvent({ type: 'focusin', target: nextPanelFirst })
+  assert.equal(box.style.left, '35px')
+  assert.equal(box.style.top, '635px')
+
+  // 3) 点击插件标题（.V7pFBG_cardOpen）：必须框住整张变深的插件卡片（.V7pFBG_cardLink），而右侧开关仍只框开关自己
+  dom.document.dispatchEvent({ type: 'pointerdown', target: cardOpen, button: 0 })
+  assert.equal(box.style.left, '315px')
+  assert.equal(box.style.width, '670px')
+  assert.equal(box.style.height, '78px')
+  dom.document.dispatchEvent({ type: 'pointerdown', target: cardSwitch, button: 0 })
+  assert.equal(box.style.left, '925px')
+  assert.equal(box.style.width, '46px')
+
+  // 4) 点击被拉长成整行长条的 `< 插件` 返回键（.V7pFBG_crumb）：必须收紧到内部图标与文字的实际范围
+  dom.document.dispatchEvent({ type: 'pointerdown', target: crumb, button: 0 })
+  assert.equal(box.style.left, '315px')
+  assert.equal(box.style.width, '58px')
+
+  // 5) 停留后平滑淡化消失
+  dom.advance(700)
+  assert.equal(box.style.opacity, '0')
+  dom.advance(600)
+  assert.equal(box.style.display, 'none')
+
+  // 6) 点击子节点触发父按钮轮廓；点击主输入区 [data-composer-input] 平滑收起且不框住编辑器
+  dom.document.dispatchEvent({ type: 'pointerdown', target: svg, button: 0 })
+  assert.equal(box.style.display, 'block')
+  assert.equal(box.style.left, '15px')
+  assert.equal(box.style.width, '42px')
+
+  dom.textarea._rect = { left: 200, top: 600, right: 800, bottom: 680, width: 600, height: 80 }
+  dom.document.dispatchEvent({ type: 'pointerdown', target: dom.textarea, button: 0 })
+  assert.equal(box.style.opacity, '0')
+  dom.advance(220)
+  assert.equal(box.style.display, 'none')
+
+  // 7) 面板开关与 API 可关闭并持久化，关闭或切到 off 自动移除浮层
+  api.switcher()
+  const sw = dom.document.getElementById('__dshui-switcher')
+  const toggle = sw && sw.querySelector('[data-focus-ring-toggle]')
+  assert.ok(toggle, '控制面板应包含「点击/焦点轮廓」开关')
+  toggle.dispatchEvent({ type: 'click', target: toggle, stopPropagation() {} })
+  assert.equal(api.status().focusRing.enabled, false)
+  assert.equal(dom.body.classList.contains('__dshui-focus-ring'), false)
+  assert.equal(dom.window.localStorage.getItem('__dshui.focusring.v1'), '0')
+  assert.equal(dom.document.getElementById('__dshui-focus-ring-box'), null)
+
+  api.setFocusRing(true)
+  assert.equal(api.status().focusRing.enabled, true)
+  assert.equal(dom.body.classList.contains('__dshui-focus-ring'), true)
+  assert.equal(dom.window.localStorage.getItem('__dshui.focusring.v1'), '1')
+  dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
+  assert.ok(dom.document.getElementById('__dshui-focus-ring-box'))
+
+  api.setMode('off')
+  dom.advance(600)
+  await flush()
+  assert.equal(dom.body.classList.contains('__dshui-focus-ring'), false)
+  assert.equal(dom.document.getElementById('__dshui-focus-ring-box'), null)
+})
+
+test('1.0.3：输入区发送与停止/终止主按钮（_primary）必须同时隐藏，不再保留 data-dshui-keep-visible', async () => {
+  const dom = buildChatDom()
+  const card = dom.document.querySelector('[data-composer-card]')
+  const stopBtn = dom.document.createElement('button')
+  stopBtn.type = 'button'
+  stopBtn.className = 'GRgSLq_primary'
+  stopBtn.setAttribute('aria-label', '停止生成')
+  stopBtn.setAttribute('data-dshui-keep-visible', '1')
+  stopBtn._rect = { left: 900, top: 700, right: 932, bottom: 732, width: 32, height: 32 }
+  card.appendChild(stopBtn)
+
+  const sendBtn = dom.document.createElement('button')
+  sendBtn.type = 'button'
+  sendBtn.className = 'GRgSLq_primary'
+  sendBtn.setAttribute('aria-label', '发送消息')
+  card.appendChild(sendBtn)
+
+  runClient(dom)
+  await flush()
+
+  const css = styleTagOf(dom).textContent
+  assert.equal(css.includes('data-dshui-keep-visible'), false, 'CSS 不得再用 data-dshui-keep-visible 放行停止按钮')
+  assert.match(css, /\[data-composer-card\] button\[class\*="_primary"\].*停止生成.*visibility:hidden!important/)
+  assert.equal(stopBtn.getAttribute('data-dshui-keep-visible'), null, '残留的 data-dshui-keep-visible 标记应被清除')
+
+  // 点击隐藏主按钮区域的遗留引用也不会亮起点击轮廓
+  dom.document.dispatchEvent({ type: 'pointerdown', target: stopBtn, button: 0 })
+  assert.equal(dom.document.getElementById('__dshui-focus-ring-box'), null)
+})
+
+test('1.0.3 属性测试：全局点击轮廓几何/伪元素/含框与非误触不变量（覆盖 DSH 全组件家族）', async () => {
+  const dom = buildChatDom()
+  const origGetComputedStyle = dom.window.getComputedStyle
+  const pseudoAfter = new WeakMap()
+  dom.window.getComputedStyle = (node, pseudo) => {
+    if (pseudo === '::after' && pseudoAfter.has(node)) return pseudoAfter.get(node)
+    return origGetComputedStyle(node)
+  }
+
+  runClient(dom)
+  await flush()
+
+  // Property 1: 任意带可交互 ::after { position: absolute } 的静态触发器（Connectors / Schedule / AgentTeam / SessionPanel / AccountCard），
+  // 即使完全不带 cardOpen 类名，也必须自动贴合最近的非 static 包含块祖先；而 pointerEvents:'none' 装饰性 ::after 绝不扩张。
+  const containers = [
+    { name: 'connectors', cls: 'GgDvFW_open', cardRect: { left: 100, top: 120, right: 620, bottom: 184, width: 520, height: 64 } },
+    { name: 'schedule', cls: 'Luqt-a_openButton', cardRect: { left: 100, top: 200, right: 620, bottom: 256, width: 520, height: 56 } },
+    { name: 'session-panel', cls: 'wOKBaG_rowBody', cardRect: { left: 100, top: 280, right: 620, bottom: 320, width: 520, height: 40 } },
+    { name: 'agent-team', cls: '_64OBAq_toggle', cardRect: { left: 100, top: 340, right: 620, bottom: 382, width: 520, height: 42 } },
+  ]
+  for (const item of containers) {
+    const host = dom.document.createElement('div')
+    host.style.position = 'relative'
+    host._rect = item.cardRect
+    const trig = dom.document.createElement('button')
+    trig.type = 'button'
+    trig.className = item.cls
+    trig._rect = { left: 116, top: item.cardRect.top + 8, right: 236, bottom: item.cardRect.top + 28, width: 120, height: 20 }
+    pseudoAfter.set(trig, { position: 'absolute', pointerEvents: 'auto', content: '""' })
+    host.appendChild(trig)
+    dom.body.appendChild(host)
+
+    dom.document.dispatchEvent({ type: 'pointerdown', target: trig, button: 0 })
+    const box = dom.document.getElementById('__dshui-focus-ring-box')
+    assert.equal(box.style.left, `${item.cardRect.left - 5}px`, `${item.name} 应扩张到包含块左边界`)
+    assert.equal(box.style.width, `${item.cardRect.width + 10}px`, `${item.name} 应扩张到包含块整卡宽度`)
+    assert.equal(box.style.height, `${item.cardRect.height + 10}px`, `${item.name} 应扩张到包含块整卡高度`)
+  }
+
+  // 装饰性 ::after (pointerEvents: 'none') 不得扩张到外层
+  const decoWrap = dom.document.createElement('div')
+  decoWrap.style.position = 'relative'
+  decoWrap._rect = { left: 50, top: 50, right: 750, bottom: 250, width: 700, height: 200 }
+  const normalBtn = dom.document.createElement('button')
+  normalBtn.type = 'button'
+  normalBtn._rect = { left: 80, top: 80, right: 160, bottom: 112, width: 80, height: 32 }
+  pseudoAfter.set(normalBtn, { position: 'absolute', pointerEvents: 'none', content: '""' })
+  decoWrap.appendChild(normalBtn)
+  dom.body.appendChild(decoWrap)
+  dom.document.dispatchEvent({ type: 'pointerdown', target: normalBtn, button: 0 })
+  const box = dom.document.getElementById('__dshui-focus-ring-box')
+  assert.equal(box.style.width, '90px', 'pointer-events:none 的装饰 ::after 绝不能误扩张到父级')
+
+  // Property 2: 通用被拉伸无边距左对齐透明按钮（即使不带 crumb 类名）自动收紧到内部可见子元素；有 padding 或边框/居中/tab 绝不收紧
+  const unstyledStretched = dom.document.createElement('button')
+  unstyledStretched.type = 'button'
+  unstyledStretched._rect = { left: 300, top: 40, right: 900, bottom: 60, width: 600, height: 20 }
+  dom.setComputedStyle(unstyledStretched, { backgroundColor: 'rgba(0, 0, 0, 0)', paddingLeft: '0px', paddingRight: '0px', borderLeftWidth: '0px' })
+  const uIcon = dom.document.createElement('span')
+  uIcon._rect = { left: 300, top: 42, right: 314, bottom: 56, width: 14, height: 14 }
+  const uText = dom.document.createElement('span')
+  uText._rect = { left: 320, top: 41, right: 356, bottom: 59, width: 36, height: 18 }
+  unstyledStretched.appendChild(uIcon)
+  unstyledStretched.appendChild(uText)
+  dom.body.appendChild(unstyledStretched)
+  dom.document.dispatchEvent({ type: 'pointerdown', target: unstyledStretched, button: 0 })
+  assert.equal(box.style.width, '66px', '透明无边距左对齐被拉长按钮应自动收紧到可见子节点范围')
+
+  const paddedRow = dom.document.createElement('button')
+  paddedRow.type = 'button'
+  paddedRow._rect = { left: 10, top: 420, right: 250, bottom: 454, width: 240, height: 34 }
+  dom.setComputedStyle(paddedRow, { backgroundColor: 'rgba(0, 0, 0, 0)', paddingLeft: '12px', paddingRight: '12px', borderLeftWidth: '0px' })
+  const rowText = dom.document.createElement('span')
+  rowText._rect = { left: 22, top: 428, right: 72, bottom: 446, width: 50, height: 18 }
+  paddedRow.appendChild(rowText)
+  dom.body.appendChild(paddedRow)
+  dom.document.dispatchEvent({ type: 'pointerdown', target: paddedRow, button: 0 })
+  assert.equal(box.style.width, '250px', '带横向内边距的列表行按钮应保持整行轮廓')
+
+  // Property 3: label 包裹视觉隐藏 1x1 checkbox 时，框选整个 label 而不是 1px input
+  const chkLabel = dom.document.createElement('label')
+  chkLabel._rect = { left: 400, top: 500, right: 540, bottom: 524, width: 140, height: 24 }
+  const chkInput = dom.document.createElement('input')
+  chkInput.type = 'checkbox'
+  chkInput._rect = { left: 400, top: 500, right: 401, bottom: 501, width: 1, height: 1 }
+  chkLabel.appendChild(chkInput)
+  dom.body.appendChild(chkLabel)
+  dom.document.dispatchEvent({ type: 'pointerdown', target: chkInput, button: 0 })
+  assert.equal(box.style.width, '150px', '视觉隐藏 checkbox 应回指外层 label')
+
+  // Property 4: 全屏背景遮罩 / 右键点击 / 禁用 / opacity:0 绝不出框
+  dom.advance(1400)
+  assert.equal(box.style.display, 'none')
+  const fullscreenMask = dom.document.createElement('div')
+  fullscreenMask.setAttribute('role', 'button')
+  fullscreenMask.setAttribute('tabindex', '0')
+  fullscreenMask._rect = { left: 0, top: 0, right: 1600, bottom: 900, width: 1600, height: 900 }
+  dom.body.appendChild(fullscreenMask)
+  dom.document.dispatchEvent({ type: 'pointerdown', target: fullscreenMask, button: 0 })
+  assert.equal(box.style.display, 'none', '全屏遮罩绝不能画全屏框')
+
+  dom.document.dispatchEvent({ type: 'pointerdown', target: normalBtn, button: 2 })
+  assert.equal(box.style.display, 'none', '右键点击不应出框')
+
+  // Property 5: 滚出视口时自动淡出收起
+  dom.document.dispatchEvent({ type: 'pointerdown', target: normalBtn, button: 0 })
+  assert.equal(box.style.display, 'block')
+  normalBtn._rect = { left: 80, top: -80, right: 160, bottom: -48, width: 80, height: 32 }
+  dom.document.dispatchEvent({ type: 'scroll', target: dom.document })
+  assert.equal(box.style.opacity, '0')
+  dom.advance(220)
+  assert.equal(box.style.display, 'none')
+})
+
+test('开屏动画防护：节点带 data-dshui-ignore 且不被背景盖子扫描剥透明；加载异常时快速兜底并尝试 fetch/srcdoc 恢复', async () => {
+  const dom = buildChatDom()
+  dom.setComputedStyle = dom.setComputedStyle || (() => {})
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  const sp = splashOf(dom)
+  assert.ok(sp, '开屏容器应已挂载')
+  assert.equal(sp.getAttribute('data-dshui-ignore'), '', '开屏容器必须带 data-dshui-ignore')
+  const frame = sp.querySelector('iframe')
+  assert.ok(frame, '开屏 iframe 应存在')
+  assert.equal(frame.getAttribute('data-dshui-ignore'), '', '开屏 iframe 必须带 data-dshui-ignore')
+  // 背景模式下重贴/盖子扫描绝不能把开屏底色剥掉
+  api.setMode('backdrop')
+  dom.advance(60)
+  assert.equal(api.status().wallpaper.covers.length, 0, '开屏覆盖层不应被记为链外盖子')
+  assert.notEqual(sp.style.backgroundColor, 'transparent')
+  // 模拟 iframe 加载失败且 fetch 也失败时立刻进入 error 兜底揭幕，而不是干等 30 秒
+  const origFetch = dom.window.fetch
+  dom.window.fetch = async () => ({ ok: false, status: 503, text: async () => '' })
+  const errListeners = (frame._listeners && frame._listeners.error) || []
+  assert.ok(errListeners.length > 0, 'iframe 应绑定 error 恢复监听')
+  for (const h of errListeners.slice()) h({ type: 'error' })
+  await flush()
+  assert.equal(api.status().splash.status, 'error', 'iframe 与 fetch 均失败应立即进入 error 状态')
+  dom.advance(SPLASH_FADE_MS_FOR_TEST + 80)
+  assert.equal(splashOf(dom), null, '进入 error 后应快速移除覆盖层')
+
+  // 若 iframe error/chrome-error(load 时无 contentDocument) 但 fetch 返回合法开屏 HTML，应自动回填 srcdoc 并内联 cfg 恢复
+  dom.window.fetch = async (u) => {
+    if (String(u).indexOf('/splash.html') !== -1) {
+      return { ok: true, status: 200, text: async () => '<html><head><script>var cfg={};</script></head><body><div id="sw-root"></div></body></html>' }
+    }
+    return origFetch(u)
+  }
+  api.splash.replay()
+  const sp2 = splashOf(dom)
+  const frame2 = sp2 && sp2.querySelector('iframe')
+  assert.ok(frame2)
+  frame2.contentDocument = null
+  for (const h of ((frame2._listeners && frame2._listeners.load) || []).slice()) h({ type: 'load' })
+  await flush()
+  assert.equal(api.status().splash.status, 'playing', 'load 无 contentDocument 时也应经 fetch/srcdoc 恢复为 playing')
+  assert.match(String(frame2.srcdoc || ''), /id="sw-root"/)
+  assert.match(String(frame2.srcdoc || ''), /"titlebar":/)
+})
+
+test('关闭开屏后的启动防闪：已清透明的链外盖子在后续扫描中保持透明，绝不反复还原/剥离闪烁', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('backdrop')
+  dom.advance(600)
+
+  const veil = dom.document.createElement('div')
+  veil.className = '_startup_shell_flicker_test'
+  veil._rect = { top: 0, left: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }
+  dom.body.appendChild(veil)
+  // 模拟真实浏览器 getComputedStyle：读实时 inline style，未设时回退到 CSS 默认不透明白
+  dom.setComputedStyle(veil, {
+    get backgroundColor() {
+      return veil.style.getPropertyValue('background-color') || 'rgb(255, 255, 255)'
+    },
+    position: 'fixed',
+    overflow: 'visible',
+    display: 'block',
+    visibility: 'visible',
+  })
+
+  dom.flushMutations()
+  assert.equal(veil.style.getPropertyValue('background-color'), 'transparent', '首次应清成透明')
+  assert.equal(api.status().wallpaper.coverCount, 1)
+
+  // 连续多次触发重扫/变更：在修复前这里会在 transparent <-> rgb(255,255,255) 间来回振荡闪烁
+  for (let i = 0; i < 4; i++) {
+    api.reapply()
+    assert.equal(
+      veil.style.getPropertyValue('background-color'),
+      'transparent',
+      `第 ${i + 1} 次重扫期间盖子必须稳定保持透明`,
+    )
+    assert.equal(api.status().wallpaper.coverCount, 1)
+  }
+
+  // 真正移除后，再下一次扫描才还回并清账
+  dom.body.removeChild(veil)
+  api.reapply()
+  assert.equal(veil.style.getPropertyValue('background-color'), '')
+  assert.equal(api.status().wallpaper.coverCount, 0)
+})
+
+test('开屏背景与神经网络 V2：覆盖层与壁纸同色、含神经网络画布与镂空内阴影字效，且默认传 stayPreview=false', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  const lightSp = splashOf(dom)
+  assert.ok(lightSp)
+  assert.match(lightSp.style.cssText, /#e7e8ec/i, '浅色开屏底色应与壁纸背景同色')
+  const frame = lightSp.querySelector('iframe')
+  assert.ok(frame && String(frame.src || '').includes(encodeURIComponent('"stayPreview":false')), '宿主挂载时应传入 stayPreview:false 以正常收尾揭幕')
+  fireSplashMessage(dom, { __dshuiSplash: 'done' })
+  dom.advance(SPLASH_FADE_MS_FOR_TEST + 80)
+
+  dom.body.setAttribute('data-ds-dark-theme', '')
+  api.splash.replay()
+  const darkSp = splashOf(dom)
+  assert.ok(darkSp)
+  assert.match(darkSp.style.cssText, /#121a28/i, '深色开屏底色应与暗夜壁纸背景同色')
+
+  const fs = await import('node:fs')
+  const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
+  assert.match(splashHtml, /id="nnCanvas"/, '应包含神经网络画布')
+  assert.match(splashHtml, /--paper:#e7e8ec/, '浅色 --paper 应匹配壁纸背景')
+  assert.match(splashHtml, /--paper:#121a28/, '深色 --paper 应匹配暗夜壁纸背景')
+  assert.doesNotMatch(splashHtml, /#sw-root::before/, '不应再给整个窗口加边际线条与内阴影')
+  assert.match(splashHtml, /\.word span\{[^}]*filter:url\(#sw-hollow-shadow\)/, '主标题文字应启用镂空内阴影滤镜')
+  assert.match(splashHtml, /<filter id="sw-hollow-shadow"[\s\S]*?operator="erode"[\s\S]*?<\/filter>/, '应包含镂空描边与字形内阴影 SVG 滤镜')
+  assert.equal(api.status().restart, undefined, '1.1.0 不应再残留 restart 状态')
+  assert.equal(api.restart, undefined, '1.1.0 不应再暴露 __DSHUI__.restart')
+  assert.doesNotMatch(api.diagnose(), /重启:/, '诊断文本不应残留重启键状态')
+})
+
 
 
 

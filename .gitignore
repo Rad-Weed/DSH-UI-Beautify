@@ -15,6 +15,3 @@ pnpm-lock.yaml
 Thumbs.db
 desktop.ini
 .DS_Store
-
-# ── 壳补丁脚本的运行期日志 ───────────────────────────────────────────────
-restart/logs/

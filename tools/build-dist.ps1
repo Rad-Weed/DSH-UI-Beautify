@@ -1,10 +1,7 @@
-﻿# build-dist.ps1 - packaging recipe (HANDOFF section 10, scripted since 0.3.0)
-#   Checks the 3 version spots match, builds <workspace>/dist/dsh-ui-beautify-<version>.zip
-#   (28 entries: plugin + splash + restart shell-patch tooling), prints entries / bytes / SHA256.
+﻿# build-dist.ps1 - packaging recipe for dsh-ui-beautify
+#   Checks the 3 version spots match and builds <workspace>/dist/dsh-ui-beautify-<version>.zip
 # NOTE 1: keep this file pure ASCII - Windows PowerShell 5.1 reads BOM-less files as ANSI.
-# NOTE 2: every path here is built ABSOLUTE. .NET file APIs resolve relative paths against the
-#         PROCESS working directory, not PowerShell's location, so `Set-Location` alone would
-#         silently look in the wrong place when the script is launched from another cwd.
+# NOTE 2: every path here is built ABSOLUTE.
 # Usage: powershell -ExecutionPolicy Bypass -File <plugin>\tools\build-dist.ps1
 $ErrorActionPreference = 'Stop'
 $scriptDir = (Resolve-Path $PSScriptRoot).Path
@@ -30,18 +27,13 @@ New-Item -ItemType Directory -Force $distDir | Out-Null
 $out = Join-Path $distDir "$plugin-$version.zip"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $entries = @(
-  'package.json', 'cordis.patch.yml', 'README.md', 'LICENSE',
+  'package.json', 'cordis.patch.yml', 'README.md', 'CHANGELOG.md', 'CODE-REVIEW-2026-12-25.md', 'LICENSE',
   'lib/client.js', 'lib/index.js',
-  'assets/deepseek-4k.webp', 'assets/deepseek-4k-1080.webp', 'assets/deepseek-4k-1440.webp', 'assets/deepseek-bw-nowater.webp', 'assets/deepseek-bw-nowater-1080.webp', 'assets/deepseek-bw-nowater-1440.webp', 'assets/deepseek-dark.webp', 'assets/deepseek-dark-1080.webp', 'assets/deepseek-dark-1440.webp', 'assets/splash.html', 'assets/plugin-icon.png',
+  'assets/deepseek-4k.webp', 'assets/deepseek-4k-1080.webp', 'assets/deepseek-4k-1440.webp',
+  'assets/deepseek-bw-nowater.webp', 'assets/deepseek-bw-nowater-1080.webp', 'assets/deepseek-bw-nowater-1440.webp',
+  'assets/deepseek-dark.webp', 'assets/deepseek-dark-1080.webp', 'assets/deepseek-dark-1440.webp',
+  'assets/splash.html', 'assets/plugin-icon.png',
   'scripts/uninstall-cleanup.ps1',
-  'restart/README.md', 'restart/USAGE.txt',
-  'restart/install-restart-key.cmd', 'restart/uninstall-restart-key.cmd', 'restart/verify-restart-key.cmd',
-  'restart/scripts/common.ps1', 'restart/scripts/install-restart-key.ps1', 'restart/scripts/uninstall-restart-key.ps1',
-  'restart/scripts/verify-restart-key.ps1', 'restart/scripts/restore-on-exit.ps1',
-  'restart/scripts/auto-restore-on-uninstall.ps1',
-  'restart/shell/patch-spec.json',
-  'restart/shell/patches/main.js.snippet.txt', 'restart/shell/patches/preload-app.cjs.snippet.txt',
-  'restart/shell/tools/apply-shell-patch.mjs',
   'test/host.test.mjs', 'test/client.test.mjs', 'test/fake-dom.js'
 )
 if (Test-Path $out) { Remove-Item $out -Force }
@@ -61,5 +53,3 @@ try {
 } finally { $z.Dispose() }
 Get-Item $out | ForEach-Object { "zip: $($_.FullName)"; "zip bytes: $($_.Length)" }
 Get-FileHash $out -Algorithm SHA256 | ForEach-Object { "SHA256: $($_.Hash)" }
-
-

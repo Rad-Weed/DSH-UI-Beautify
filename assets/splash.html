@@ -3,68 +3,104 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DSH · 弧线定稿 v17a — AI 拟合（逐字乱码修正 · 弧段自适应）</title>
+<title>DSH 开屏动画 V2 — 上方神经网络 + 下方 DEEPSEEK HARNESS</title>
 <style>
 :root{
-  --paper:#e3ecfb; --ink:#0e1d40; --accent:#3964fe;
+  --paper:#e7e8ec; --ink:#0e1d40; --accent:#3964fe;
   --hair:rgba(14,29,64,.22); --grid:rgba(14,29,64,.055);
   --sans:"Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
   --mono:"Helvetica Neue",Arial,"Segoe UI",sans-serif;
   --speed:1;
 }
 #sw-root.dark{
-  --paper:#0a1224; --ink:#e8eefb; --accent:#6f97ff;
+  --paper:#121a28; --ink:#e8eefb; --accent:#6f97ff;
   --hair:rgba(232,238,251,.24); --grid:rgba(232,238,251,.06);
 }
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:#e3ecfb}
-html.dark-base,html.dark-base body{background:#0a1224}
+html,body{height:100%;overflow:hidden;background:#e7e8ec}
+html.dark-base,html.dark-base body{background:#121a28}
 
 #sw-root{
   position:fixed;inset:0;z-index:10;overflow:hidden;
   background:var(--paper);color:var(--ink);
   font-family:var(--sans);
-  padding:52px 64px 44px;
+  padding:46px 64px 40px;
   display:flex;flex-direction:column;
   transition:opacity .45s linear;
 }
 #sw-root.out{opacity:0}
 
-/* 网格：12 栏细线，极淡，只作结构提示 */
+/* 网格：12 栏细线 */
 .grid{position:absolute;inset:0 64px;pointer-events:none;opacity:.9}
 .grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--grid)}
 
 /* 页眉 */
-.meta{display:flex;justify-content:space-between;align-items:baseline;
+.meta{display:flex;justify-content:space-between;align-items:baseline;position:relative;z-index:2;
   font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:500}
 .meta .m2{letter-spacing:.2em;font-weight:400;opacity:.72}
 .meta .m2 span{font-variant-numeric:tabular-nums}
 .meta .m3{font-weight:700}
 .rule{height:1px;background:var(--ink);margin-top:12px;transform:scaleX(0);transform-origin:0 50%;
-  transition:transform .4s linear}
+  transition:transform .4s linear;position:relative;z-index:2}
 .s2 .rule{transform:scaleX(1)}
 
-main{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2}
+/* 主舞台：上为神经网络动画，下为 DEEPSEEK HARNESS */
+main{
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  align-items:center;
+  gap:clamp(14px,2.2vh,26px);
+  padding:14px 0 12px;
+  position:relative;
+  z-index:2;
+}
 
-/* ── 标题的两种出现方式（.mode-fit / .mode-scramble）────────────────
-   A. AI 拟合：模糊逐轮收敛 + 左右两份重影向本体收拢，
-      配 FIT / EPOCH 读数递减，像模型在逼近目标字形。
-   B. 乱码生成：逐字解锁，未解锁的尾部 32ms 换一批乱码（莱因参数）。
-   ───────────────────────────────────────────────────────────────── */
-.word .ln{position:relative;display:block;white-space:nowrap}
+.nn-wrap{
+  flex:1;
+  min-height:240px;
+  width:100%;
+  max-width:100%;
+  position:relative;
+  margin:0 auto;
+  opacity:0;
+  transition:opacity .26s linear;
+}
+.s2 .nn-wrap,.s3 .nn-wrap{opacity:1}
+#sw-root.closing .nn-wrap{opacity:0;transition:opacity .45s linear .05s}
 
-/* A · AI 拟合：一串乱码 → 另一串（多几个对的）→ 直到全对。
-   过渡不靠膨动、不靠整块淡入淡出，靠"乱码修正"：
-   未确定的字每 48ms 重刷一批乱码（整块始终在轻轻抖），
-   每轮把几个位置钉成真字，钉上去的那一下有一个 3px 的落位小顿（.ch.lock）；
-   钉住的字从此一动不动，也不再参与重刷。
-   起点不是正确的标志 —— 整块先 opacity:0 藏住，s3 一到才连同第一串
-   乱码一起亮出来，否则 clip-path 被豁免后正确的字会先露一脸。 */
+.nn-stage{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+  pointer-events:none;
+}
+
+.word-wrap{
+  flex:none;
+  display:flex;
+  justify-content:center;
+  align-items:flex-end;
+  padding-top:4px;
+}
+
+.word{
+  display:flex;
+  align-items:baseline;
+  justify-content:center;
+  gap:clamp(18px,2.5vw,44px);
+  white-space:nowrap;
+  overflow:hidden;
+}
+.word .ln{position:relative;display:inline-block;white-space:nowrap}
+
 #sw-root.mode-fit .word span{clip-path:none;overflow:visible}
 #sw-root.mode-fit .word .ln{opacity:0}
 #sw-root.mode-fit.s3 .word .ln{opacity:1}
-/* 逐字格：inline-block 才能单独落位；宽度由 JS 按"最终那个字的步进 + 字距"写死，
-   换乱码时盒子不动，整块宽度和右缘也就不会跟着抖 */
 #sw-root.mode-fit .word .ch{display:inline-block;font-style:normal;white-space:pre;
   letter-spacing:0;text-align:left}
 #sw-root.mode-fit .word .ch.lock{animation:chLock .26s cubic-bezier(.22,.82,.24,1) both}
@@ -73,57 +109,24 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;position:r
   62%{opacity:1;transform:translateY(1px)}
   100%{opacity:1;transform:translateY(0)}
 }
-.fitmeta{display:none;margin-top:10px;font-size:9.5px;letter-spacing:.26em;
-  text-transform:uppercase;color:var(--ink);opacity:0;transition:opacity .3s linear}
-#sw-root.mode-fit .fitmeta{display:flex;gap:9px;align-items:baseline}
-.s3 .fitmeta{opacity:.55}
-.fitmeta b{font-weight:700;color:var(--accent);opacity:1;font-variant-numeric:tabular-nums;
-  letter-spacing:.1em}
 
-/* B · 乱码生成（文本由 JS 逐帧替换，这里只管显隐） */
 #sw-root.mode-scramble .word span{clip-path:none;overflow:visible}
 #sw-root.mode-scramble .word .ln{opacity:0;transition:opacity .1s linear}
 #sw-root.mode-scramble.s3 .word .ln:nth-child(1){opacity:1}
 #sw-root.mode-scramble.s4 .word .ln:nth-child(2){opacity:1}
 
-/* 主字：齐左，超大字，收紧字距；两行右端由 fitLines() 对齐成一个字块 */
-.word{margin-top:8px}
-.word span{display:block;overflow:hidden;
-  font-size:clamp(64px,12.4vw,198px);
-  line-height:.82;letter-spacing:-.042em;font-weight:700;
-  clip-path:inset(0 0 100% 0);}
-.word span:nth-child(1){transition:clip-path .42s linear}
-.word span:nth-child(2){transition:clip-path .42s linear .06s;color:var(--accent)}
-.s3 .word span:nth-child(1){clip-path:inset(0 0 0 0)}
-.s4 .word span:nth-child(2){clip-path:inset(0 0 0 0)}
-
-/* 红色结构线 */
-.redbar{height:7px;background:var(--accent);width:0;margin-top:22px;
-  transition:width .38s linear}
-.s5 .redbar{width:50%}
-
-/* 下方：模块清单 + 超大数字 */
-.cols{display:grid;grid-template-columns:repeat(12,1fr);gap:24px;margin-top:30px;align-items:end}
-.mods{grid-column:1/7;list-style:none;font-size:13px;line-height:1.5}
-.mods li{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:baseline;
-  padding:7px 0;border-bottom:1px solid var(--hair);
-  opacity:0;transform:translateY(2px);transition:opacity .12s linear,transform .12s linear}
-.mods li.on{opacity:1;transform:none}
-.mods .n{font-weight:700;font-variant-numeric:tabular-nums}
-.mods .nm small{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
-  opacity:.55;margin-top:1px}
-.mods .st{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
-.mods li.on .st{color:var(--accent)}
-
-.numeral{display:none}
-.numeral b{display:block;font-size:clamp(84px,12.6vw,196px);font-weight:700;letter-spacing:-.05em;
-  font-variant-numeric:tabular-nums;
-  color:transparent;-webkit-text-stroke:1.2px var(--ink)}
-.numeral i{display:block;font-style:normal;font-size:10px;letter-spacing:.3em;text-transform:uppercase;
-  margin-top:10px;opacity:.6}
+.word span{display:inline-block;
+  font-size:clamp(34px,8.2vw,142px);
+  line-height:.88;letter-spacing:-.042em;font-weight:700;
+  filter:url(#sw-hollow-shadow);
+  transform:translate3d(0,110%,0);will-change:transform;}
+.word span:nth-child(1){transition:transform .42s cubic-bezier(.22,.82,.24,1)}
+.word span:nth-child(2){transition:transform .42s cubic-bezier(.22,.82,.24,1) .06s;color:var(--accent)}
+.s3 .word span:nth-child(1){transform:translate3d(0,0,0)}
+.s4 .word span:nth-child(2){transform:translate3d(0,0,0)}
 
 /* 页脚 */
-footer{display:flex;justify-content:space-between;align-items:baseline;
+footer{display:flex;justify-content:space-between;align-items:baseline;position:relative;z-index:2;
   border-top:1px solid var(--ink);padding-top:10px;
   font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:500}
 footer .go{display:inline-flex;align-items:center;gap:10px;opacity:0;transition:opacity .3s linear}
@@ -132,7 +135,6 @@ footer .go em{font-style:normal;font-weight:700}
 footer .pn{font-variant-numeric:tabular-nums;opacity:.6}
 footer .tail{display:inline-flex;align-items:baseline;gap:28px}
 footer .pn i{font-style:normal;font-weight:700;color:var(--accent);opacity:1}
-#swCard .d{font-size:9px;letter-spacing:.2em;text-transform:uppercase;margin-top:2px;opacity:.65}
 
 .skip{font-size:10px;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;opacity:.5;
   background:none;border:0;color:var(--ink);font-family:inherit;padding:0;
@@ -141,7 +143,6 @@ footer .pn i{font-style:normal;font-weight:700;color:var(--accent);opacity:1}
 .skip kbd{font:inherit;letter-spacing:.1em;opacity:.55;margin-left:8px;
   border:1px solid var(--hair);padding:1px 4px}
 
-/* 会话右上角卡片：瑞士式黑块 */
 #swCard{position:fixed;right:24px;top:24px;z-index:20;background:#16244b;color:#eef3fc;
   padding:14px 18px;font-family:var(--sans);opacity:0;transform:translateY(-6px);
   transition:opacity .3s linear,transform .3s linear}
@@ -150,101 +151,11 @@ footer .pn i{font-style:normal;font-weight:700;color:var(--accent);opacity:1}
 #swCard .b{font-size:19px;font-weight:700;letter-spacing:-.01em;margin-top:4px}
 #swCard .c{font-size:9px;letter-spacing:.2em;text-transform:uppercase;margin-top:6px;color:#8badff}
 
-@media (max-width:1180px){
-  .arcs{opacity:.32}
-  .word span{font-size:clamp(52px,11.2vw,132px)}
-  .meta{font-size:10px}
-  footer{font-size:10px}
-}
-@media (max-width:900px){
-  #sw-root{padding:34px 28px 28px}
-  .grid{inset:0 28px}
-  .mods{grid-column:1/13}
-  .mods .nm small{display:none}      /* 窄屏去掉英文小注，清单更干净 */
-  .meta .m2{display:none}
-  /* 窄视口会把弧的左半段裁进来，正好压在状态列上；弧的构图无法在窄屏重排，
-     所以直接压成极淡的背景纹理，只留"还在转"的感觉 */
-  .arcs{opacity:.16}
-  .latch{display:none}               /* 测量标注在窄屏会被裁，直接收起 */
-}
-@media (max-width:640px){
-  #sw-root{padding:26px 20px 20px}
-  .grid{inset:0 20px}
-  .word span{font-size:clamp(40px,13.4vw,72px)}
-  .mods{font-size:11px}
-  footer .go{gap:6px}
-  .arcs{opacity:.1}
-  .word{margin-top:0}
-}
-</style>
-<style>
-
-/* ══ 圆环机器过渡 ══════════════════════════════════════════════════
-   七道同心弧，圆心在画面右下外侧（1420,1010）。
-   内六道用 steps(22) 逐格咬合（机械步进，不是顺滑描边），
-   红粗弧最后用 linear 滑入落位；刻度环 72 条随弧扫过逐条点亮；
-   落位后整组以 ±9° / 25s 慢摆运转，收尾时反向收回。
-   ═══════════════════════════════════════════════════════════════ */
-.arcs{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;
-  transition:opacity .5s linear}
-
-/* 底环：结构基准，s2 时极淡地立在那里 */
-.arc-base{fill:none;stroke:var(--ink);stroke-width:1;opacity:0;transition:opacity .6s linear}
-.s2 .arc-base{opacity:.055}
-
-/* 描画环：逐圈咬合 */
-.arc-draw{fill:none;stroke:var(--ink);stroke-width:1;opacity:.34;
-  stroke-dasharray:var(--len) 9999;stroke-dashoffset:var(--len);
-  transition:stroke-dashoffset 1.02s steps(22,end),opacity .45s linear}
-.arc-draw.is-bold{stroke:var(--accent);stroke-width:12;opacity:.96;
-  transition:stroke-dashoffset 1.15s linear .52s,opacity .4s linear}
-.s3 .arc-draw{stroke-dashoffset:0}
-
-/* 刻度环：每 5° 一条，扫一圈亮 */
-.tick{stroke:var(--ink);stroke-width:1;opacity:0;
-  transition:opacity .16s linear;transition-delay:var(--d)}
-.s3 .tick{opacity:.24}
-.s3 .tick.major{opacity:.42}
-
-/* 落位标记：红弧走完后才出现，像游标停在测量点上 */
-.latch{opacity:0;transition:opacity .18s linear 1.72s}
-.s3 .latch{opacity:1}
-.latch rect{fill:var(--accent)}
-.latch line{stroke:var(--accent);stroke-width:1}
-.latch-note{font-size:9px;letter-spacing:.18em;fill:var(--accent);opacity:0;
-  transition:opacity .2s linear 1.78s;text-transform:uppercase;font-weight:700}
-.s3 .latch-note{opacity:.9}
-
-/* 落位：蓝弧瞬间加粗一档再回位。刻意不做整组位移——那会让画面抖一下 */
-.s3 .arc-draw.is-bold{animation:arcSeat .44s steps(2,end) 1.66s 1}
-@keyframes arcSeat{
-  0%{stroke-width:12}
-  45%{stroke-width:14.5}
-  100%{stroke-width:12}
-}
-
-/* 圆环慢速转动：±9° 往复，25s 一个来回（≈0.72°/s）。
-   为什么不是整圈：圆心在画布外，单向转 90° 弧就整段跑出可见区、直接消失；
-   所以做成大幅度慢摆 —— 看起来是"环在缓缓转"，但两端始终留在画面外。
-   转动挂在 <g class="ring-spin"> 上，transform-origin 用 view-box 用户坐标写死
-   圆心 (1420,1010)：这样窗口比例怎么裁、slice 怎么放大，转轴都压在真正的圆心上，
-   不会像百分比原点那样在非 16:9 窗口里变成"一边转一边平移"。
-   弧段长度不写死，由 JS 按当前视口算（见 buildArcs）。 */
-.ring-spin{transform-box:view-box;transform-origin:1420px 1010px}
-.s4 .ring-spin{animation:arcTurn 25s ease-in-out infinite}
-@keyframes arcTurn{
-  0%{transform:rotate(0deg)}
-  25%{transform:rotate(9deg)}
-  75%{transform:rotate(-9deg)}
-  100%{transform:rotate(0deg)}
-}
-#sw-root.no-sway .ring-spin{animation:none}
-
-/* 控制台：在 #sw-root 外面，所以自带一套颜色变量并跟随 html.dark-base */
-.cfg{--c-ink:#0e1d40;--c-paper:#e3ecfb;--c-acc:#3964fe;--c-hair:rgba(14,29,64,.24);
+/* 控制台 */
+.cfg{--c-ink:#0e1d40;--c-paper:#e7e8ec;--c-acc:#3964fe;--c-hair:rgba(14,29,64,.24);
   position:fixed;right:24px;top:84px;z-index:30;display:flex;flex-direction:column;
   align-items:flex-end;font-family:var(--sans)}
-html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#0a1224;--c-acc:#6f97ff;--c-hair:rgba(232,238,251,.26)}
+html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:rgba(232,238,251,.26)}
 .cfg-btn{width:34px;height:34px;border:1px solid var(--c-ink);background:transparent;color:var(--c-ink);
   font-family:inherit;font-size:9px;font-weight:700;letter-spacing:.14em;cursor:pointer;
   transition:background .15s linear,color .15s linear}
@@ -255,10 +166,9 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#0a1224;--c-acc:#6f97ff;--c-hair:r
 .cfg-t{font-size:9px;letter-spacing:.3em;text-transform:uppercase;font-weight:700;
   border-bottom:1px solid var(--c-ink);padding-bottom:7px}
 .cfg-row{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.06em}
-.cfg-row>span{width:58px;flex:none;text-transform:uppercase;opacity:.65}
+.cfg-row>span{width:64px;flex:none;text-transform:uppercase;opacity:.65}
 .cfg-row select,.cfg-row input[type=text]{flex:1;min-width:0;font-family:inherit;font-size:10px;
   letter-spacing:.06em;padding:4px 6px;border:1px solid var(--c-hair);background:transparent;color:var(--c-ink)}
-/* 下拉箭头自己画，别用系统那套灰三角 */
 .cfg-row select{appearance:none;-webkit-appearance:none;padding-right:20px;cursor:pointer;
   background-image:linear-gradient(45deg,transparent 50%,var(--c-ink) 50%),
                    linear-gradient(135deg,var(--c-ink) 50%,transparent 50%);
@@ -273,55 +183,84 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#0a1224;--c-acc:#6f97ff;--c-hair:r
 .cfg-go:hover{background:var(--c-acc);border-color:var(--c-acc)}
 .cfg-hint{font-size:9px;letter-spacing:.08em;opacity:.5;line-height:1.6}
 
-/* 收尾：反向收回 + 淡出，切进会话 */
-#sw-root.closing .arc-draw{transition:stroke-dashoffset .58s steps(18,end);stroke-dashoffset:var(--len)}
-#sw-root.closing .arcs{opacity:0;transition:opacity .5s linear .1s}
-#sw-root.closing .tick,#sw-root.closing .latch,#sw-root.closing .latch-note{opacity:0;transition:opacity .2s linear}
-main{z-index:2}
-.word span{font-size:clamp(52px,10.4vw,168px)}
-.s5 .redbar{width:38%!important}
-.cols{margin-top:26px}
-
+@media (max-width:1180px){
+  .word span{font-size:clamp(30px,7.8vw,102px)}
+  .meta{font-size:10px}
+  footer{font-size:10px}
+}
+@media (max-width:900px){
+  #sw-root{padding:32px 28px 26px}
+  .grid{inset:0 28px}
+  .meta .m2{display:none}
+}
+@media (max-width:640px){
+  #sw-root{padding:24px 20px 20px}
+  .grid{inset:0 20px}
+  .word span{font-size:clamp(22px,7.4vw,48px)}
+  .word{gap:10px}
+  footer .go{gap:6px}
+}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <filter id="sw-hollow-shadow" x="-8%" y="-15%" width="116%" height="130%" color-interpolation-filters="sRGB">
+      <feFlood flood-color="#000000" flood-opacity="1" result="pad"/>
+      <feComposite in="pad" in2="SourceAlpha" operator="out" result="outside"/>
+      <feGaussianBlur in="outside" stdDeviation="4.5" result="blur"/>
+      <feOffset in="blur" dx="0" dy="1.5" result="blurOff"/>
+      <feComposite in="SourceGraphic" in2="blurOff" operator="in" result="tintedBlur"/>
+      <feComponentTransfer in="tintedBlur" result="softShadow">
+        <feFuncA type="linear" slope="0.52"/>
+      </feComponentTransfer>
+      <feComposite in="softShadow" in2="SourceAlpha" operator="in" result="innerShadow"/>
+      <feMorphology in="SourceAlpha" operator="erode" radius="1.8" result="eroded"/>
+      <feComposite in="SourceAlpha" in2="eroded" operator="out" result="ringMask"/>
+      <feComposite in="SourceGraphic" in2="ringMask" operator="in" result="ring"/>
+      <feMerge>
+        <feMergeNode in="innerShadow"/>
+        <feMergeNode in="ring"/>
+      </feMerge>
+    </filter>
+  </defs>
+</svg>
+
 <div id="sw-root">
   <div class="grid"></div>
-  <svg class="arcs" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g class="ring-spin">
-      <g class="ring-bases"></g>
-      <g class="ring-draws"></g>
-      <g class="ring-ticks"></g>
-      <g class="latch">
-        <rect x="1118" y="492" width="7" height="7"/>
-        <line x1="1121" y1="499" x2="1121" y2="530"/>
-        <text class="latch-note" x="1128" y="536">R600 / LOCK 01</text>
-      </g>
-    </g>
-  </svg>
-<header class="meta"><div class="m1">DeepSeek Harness</div><div class="m2">System Start — <span id="sysDate">2026 / 10 / 24</span></div><div class="m3">DSH / 01 &nbsp;·&nbsp; Depth <b id="bigNum">0000</b> M</div></header>
-<div class="rule"></div>
+
+  <header class="meta">
+    <div class="m1">DeepSeek Harness</div>
+    <div class="m2">System Start — <span id="sysDate">2026 / 12 / 26</span></div>
+    <div class="m3">DSH / 01 &nbsp;·&nbsp; Depth <b id="bigNum">0000</b> M</div>
+  </header>
+  <div class="rule"></div>
+
   <main>
-    <div class="word"><span class="ln" data-text="DEEPSEEK">DEEPSEEK</span><span class="ln" data-text="HARNESS">HARNESS</span></div>
-    <div class="fitmeta"><span>FIT</span><b id="fitLoss">0.842</b><span>·</span><span>EPOCH</span><b id="fitEp">00</b></div>
-    <div class="redbar"></div>
-    <div class="cols">
-      <ol class="mods">
-        <li><span class="n">01</span><span class="nm">智能体内核<small>Agent Kernel</small></span><span class="st">OK</span></li>
-        <li><span class="n">02</span><span class="nm">工具总线<small>Tool Bus</small></span><span class="st">OK</span></li>
-        <li><span class="n">03</span><span class="nm">连接器<small>Connectors</small></span><span class="st">Linked</span></li>
-        <li><span class="n">04</span><span class="nm">工作区索引<small>Workspace</small></span><span class="st">Indexed</span></li>
-        <li><span class="n">05</span><span class="nm">推理模型<small>DeepSeek-V3 · 671B / 37B Active</small></span><span class="st">Ready</span></li>
-      </ol>
-      </div>
+    <!-- 上半部分：我们的 5 层 2.5D 神经网络数据流动画 -->
+    <div class="nn-wrap">
+      <canvas id="nnCanvas" class="nn-stage" aria-hidden="true"></canvas>
+    </div>
+
+    <!-- 下半部分：DEEPSEEK HARNESS 主标题动画 -->
+    <div class="word-wrap">
+      <div class="word"><span class="ln" data-text="DEEPSEEK">DEEPSEEK</span><span class="ln" data-text="HARNESS">HARNESS</span></div>
+    </div>
   </main>
-  <footer><span class="go"><em>Entering Session</em> &nbsp;→</span><span class="tail"><button class="skip" id="swSkip">Skip <kbd>Esc</kbd></button><span class="pn">ARC <i id="arcNo">00</i> / 07</span></span></footer>
+
+  <footer>
+    <span class="go"><em>Entering Session</em> &nbsp;→</span>
+    <span class="tail">
+      <button class="skip" id="swSkip">Skip <kbd>Esc</kbd></button>
+      <span class="pn">LAYERS <i id="arcNo">00</i> / 03</span>
+    </span>
+  </footer>
 </div>
 
 <div class="cfg" id="swCfg" hidden>
   <button class="cfg-btn" id="cfgBtn" type="button">CFG</button>
   <div class="cfg-panel" id="cfgPanel">
-    <div class="cfg-t">Settings</div>
+    <div class="cfg-t">Settings · V2 预览控制台</div>
     <label class="cfg-row"><span>主题</span>
       <select id="cTheme"><option value="auto">自动 · 跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
     </label>
@@ -335,11 +274,11 @@ main{z-index:2}
     <label class="cfg-row"><span>登录名</span>
       <input type="text" id="cName" maxlength="32" placeholder="Welcome back">
     </label>
-    <label class="cfg-row"><span>弧线律动</span>
-      <input type="checkbox" id="cSway" checked>
+    <label class="cfg-row"><span>停留观察</span>
+      <input type="checkbox" id="cStay" checked>
     </label>
     <button class="cfg-go" id="cReplay" type="button">↻ 重播</button>
-    <div class="cfg-hint">改完点重播生效 · Esc 跳过 · Ctrl+Alt+B 重播</div>
+    <div class="cfg-hint">勾选「停留观察」方便持续查看动画 · Esc 退出预览 · Ctrl+Alt+B 重播</div>
   </div>
 </div>
 
@@ -349,9 +288,9 @@ main{z-index:2}
 
   var DEFAULTS = {
     enabled: true, speed: 1, duration: 0,
-    identity: 'JOYCE MOORE', loginName: '',
-    theme: 'auto', accent: 'red', allowSkip: true, oncePerSession: false,
-    sway: true, console: true, titleMode: 'fit'
+    identity: 'DSH USER', loginName: '',
+    theme: 'light', accent: 'blue', allowSkip: true, oncePerSession: false,
+    stayPreview: true, console: true, titleMode: 'fit'
   };
   var EXT = window.__DSH_STARTUP__ || {};
   var C = {};
@@ -376,13 +315,6 @@ main{z-index:2}
   }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
-  function buildDOM() {
-    var old = document.getElementById('sw-root');
-    if (old) { root = old; return; }   /* 复用静态骨架 */
-    root = null;
-  }
-
-  /* 12 栏网格线 */
   function drawGrid() {
     var g = root.querySelector('.grid');
     if (!g || g.children.length) return;
@@ -393,163 +325,551 @@ main{z-index:2}
     }
   }
 
-  /* ── 圆环机器过渡：7 道弧 + 一整条刻度 ──────────────────────────
-     圆心在画面右下外侧 (1420,1010)，只画"看得见的那一段"，但弧长不写死：
-     按当前视口算可见角度窗口（七个半径取并集），两端各再多给 16°，
-     所以窗口什么比例、slice 怎么裁，弧和刻度的端头都落在画面外
-     —— 转动 ±9° 也够余量。七道弧从同一个方向依次"咬合"出来。
-     ─────────────────────────────────────────────────────────────── */
-  var RING = { CX: 1420, CY: 1010, R: [360, 480, 600, 720, 840, 960, 1080], EXTRA: 16, STEP: 4 };
+  /* ══════════════════════════════════════════════════════════════════
+     顶部宽幅横向 2.5D 神经网络数据流引擎（5 层纵深切面 × 5 层节点网络）
+     左侧：5 层错落列向量矩阵（独立时间间隔随机刷新）
+     中部：5 列垂直排列神经元（6+3 / 10+9），零停顿连续传导，前序逐级减暗，抵达输出保留微亮
+     右侧：模糊长短不一的“词语”方块 + 垂直分割轴 + 5 层异步水平蓝色概率柱
+     ══════════════════════════════════════════════════════════════════ */
+  var NN = (function () {
+    var canvas = null, ctx = null, rafId = 0, running = false;
+    var flowActive = false, flowReveal = 0;
 
-  /* slice 裁切之后，viewBox 里真正看得见的那块矩形 */
-  function ringBox(svg) {
-    var W = svg.clientWidth || 1600, H = svg.clientHeight || 900;
-    var s = Math.max(W / 1600, H / 900);
-    var ox = (W - 1600 * s) / 2, oy = (H - 900 * s) / 2;
-    return { x0: Math.max(0, -ox / s), y0: Math.max(0, -oy / s),
-             x1: Math.min(1600, (W - ox) / s), y1: Math.min(900, (H - oy) / s) };
-  }
+    var TOP_HID = 6, BOT_HID = 3;
+    var OUT_TOP = 10, OUT_BOT = 9;
+    var COUNTS = [
+      TOP_HID + BOT_HID,
+      TOP_HID + BOT_HID,
+      OUT_TOP + OUT_BOT
+    ];
+    var NUM_LAYERS = COUNTS.length; /* 3 层神经网络 */
+    var NUM_TRANSITIONS = NUM_LAYERS - 1; /* 2 级传导 */
 
-  /* 某个半径上落在可见矩形里的那段角度（取最长连续段，可跨 0°） */
-  function ringWindow(r, box) {
-    var N = 720, hit = [], i, step = 360 / N;
-    for (i = 0; i < N; i++) {
-      var a = i * step * Math.PI / 180;
-      var x = RING.CX + r * Math.cos(a), y = RING.CY + r * Math.sin(a);
-      hit.push(x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1);
+    var TOTAL_SLICES = 5;
+    var SLICE_ALPHA = [1.0, 0.56, 0.34, 0.20, 0.11];
+
+    var WORD_BLOCKS = [
+      [12], [24], [18, 13], [32], [16], [20], [28], [16, 18], [18], [24],
+      [30], [20], [15, 16], [19], [28], [23], [35], [17], [25]
+    ];
+
+    var MATRIX_INTERVALS = [0.19, 0.28, 0.24, 0.34, 0.42];
+    var matrixTimers = [0.04, 0.12, 0.08, 0.18, 0.24];
+    var matrixCols = [];
+    for (var mc = 0; mc < TOTAL_SLICES; mc++) matrixCols.push(new Array(10).fill(0));
+
+    /* 前景层 0.19s/层 与 DEEPSEEK HARNESS 每轮拟合节奏 (HOLD=190ms) 严格同频 */
+    var SLICE_STEP_DURATIONS = [0.19, 0.24, 0.16, 0.28, 0.21];
+    var SLICE_BAR_LERP = [22, 16, 19, 13, 11];
+    var sliceWave = [];
+    for (var sd = 0; sd < TOTAL_SLICES; sd++) {
+      sliceWave.push({
+        u: (sd * 0.42) % NUM_TRANSITIONS,
+        lastSpawnedStep: -1,
+        stepDur: SLICE_STEP_DURATIONS[sd],
+        activeItems: [],
+        lastDstSet: null
+      });
     }
-    var bestA = -1, bestL = 0, curA = -1, curL = 0;
-    for (i = 0; i < N * 2; i++) {
-      if (hit[i % N]) { if (curA < 0) { curA = i; curL = 0; } curL++; }
-      else { curA = -1; curL = 0; }
-      if (curL > bestL) { bestL = curL; bestA = curA; }
-      if (curL >= N) break;
+
+    var layerNodes = [[], [], []];
+    var edges = [[], []];
+    var sliceBarCurrent = [];
+    var sliceBarTarget = [];
+    for (var bd = 0; bd < TOTAL_SLICES; bd++) {
+      var cur = [], tgt = [];
+      for (var bi = 0; bi < COUNTS[2]; bi++) {
+        cur.push(0.2 + Math.random() * 0.45);
+        tgt.push(0.35);
+      }
+      sliceBarCurrent.push(cur);
+      sliceBarTarget.push(tgt);
     }
-    if (bestL < 2) return null;
-    var a0 = ((bestA % N) * step + 360) % 360;
-    return [a0, a0 + bestL * step];
-  }
 
-  function buildArcs(force) {
-    var svg = root && root.querySelector('.arcs');
-    if (!svg) return;
-    if (!force && svg.getAttribute('data-built')) return;
-    svg.setAttribute('data-built', '1');
-    var NS = 'http://www.w3.org/2000/svg';
-    var CX = RING.CX, CY = RING.CY, EXTRA = RING.EXTRA;
-
-    /* 七个半径的可见窗口取并集，两端各加 EXTRA */
-    var box = ringBox(svg), lo = 999, hi = -999;
-    RING.R.forEach(function (r) {
-      var w = ringWindow(r, box);
-      if (!w) return;
-      if (w[0] < lo) lo = w[0];
-      if (w[1] > hi) hi = w[1];
-    });
-    if (!isFinite(lo) || !isFinite(hi) || hi - lo < 30) { lo = 186; hi = 300; }
-    var START = ((lo - EXTRA) % 360 + 360) % 360;
-    var SPAN = (hi - lo) + EXTRA * 2;
-
-    var bases = svg.querySelector('.ring-bases');
-    var draws = svg.querySelector('.ring-draws');
-    var ticks = svg.querySelector('.ring-ticks');
-    if (!bases || !draws || !ticks) return;
-    [bases, draws, ticks].forEach(function (g) { while (g.firstChild) g.removeChild(g.firstChild); });
-
-    /* 已经点亮过（s3 之后）重建，就直接给终值，别把入场动画重播一遍 */
-    var lit = root.classList.contains('s3');
-
-    RING.R.forEach(function (r, i) {
-      var b = document.createElementNS(NS, 'circle');
-      b.setAttribute('cx', CX); b.setAttribute('cy', CY); b.setAttribute('r', r);
-      b.setAttribute('class', 'arc-base');
-      if (lit) { b.style.transition = 'none'; b.style.opacity = '.055'; }
-      bases.appendChild(b);
-
-      var len = 2 * Math.PI * r * (SPAN / 360);
-      var d = document.createElementNS(NS, 'circle');
-      d.setAttribute('cx', CX); d.setAttribute('cy', CY); d.setAttribute('r', r);
-      d.setAttribute('transform', 'rotate(' + START.toFixed(2) + ' ' + CX + ' ' + CY + ')');
-      d.setAttribute('class', 'arc-draw' + (i === 2 ? ' is-bold' : ''));
-      d.style.setProperty('--len', len.toFixed(1));
-      if (i !== 2) d.style.transitionDelay = (i * 70) + 'ms';
-      if (lit) { d.style.transition = 'none'; d.style.strokeDashoffset = '0'; }
-      draws.appendChild(d);
-    });
-
-    /* 刻度：贴着蓝弧外侧（r 566~584），铺满整段弧、每 STEP 度一条。
-       以前只铺 100°、比弧短一截，端口就停在画面中间 —— 现在跟弧同进同出。 */
-    var count = Math.floor(SPAN / RING.STEP);   /* 不越过弧的末角 */
-    for (var k = 0; k <= count; k++) {
-      var deg = START + k * RING.STEP;
-      var rad = deg * Math.PI / 180;
-      var major = (k % 5 === 0);
-      var r1 = major ? 566 : 572, r2 = 584;
-      var ln = document.createElementNS(NS, 'line');
-      ln.setAttribute('x1', (CX + r1 * Math.cos(rad)).toFixed(1));
-      ln.setAttribute('y1', (CY + r1 * Math.sin(rad)).toFixed(1));
-      ln.setAttribute('x2', (CX + r2 * Math.cos(rad)).toFixed(1));
-      ln.setAttribute('y2', (CY + r2 * Math.sin(rad)).toFixed(1));
-      ln.setAttribute('class', 'tick' + (major ? ' major' : ''));
-      ln.style.setProperty('--d', (600 + k * 24) + 'ms');
-      if (lit) { ln.style.transition = 'none'; ln.style.opacity = major ? '.42' : '.24'; }
-      ticks.appendChild(ln);
+    function randomizeMatrixCol(c) {
+      for (var r = 0; r < matrixCols[c].length; r++) {
+        matrixCols[c][r] = Number((Math.random() * 4.6 - 2.3).toFixed(1));
+      }
     }
-  }
 
-  /* ── 两行主字右端对齐：量出文字实际宽度，把差值摊到 HARNESS 的字距里，
-        让 DEEPSEEK / HARNESS 成为一个左齐、右也齐的字块（瑞士海报的常规做法）── */
-  /* ── 乱码解码（参数取自 rhine-lab-motion 模式 1）───────────────
-     32ms 换一批乱码、尾部长 3 位、outCubic 解锁；
-     中文用汉字池（莱因原规则是中文不做乱码，这里按需求改成也做）。
-     ───────────────────────────────────────────────────────────── */
+    function pickRandomIndices(total, count) {
+      var arr = [];
+      for (var i = 0; i < total; i++) arr.push(i);
+      for (var i2 = arr.length - 1; i2 > 0; i2--) {
+        var j = Math.floor(Math.random() * (i2 + 1));
+        var tmp = arr[i2]; arr[i2] = arr[j]; arr[j] = tmp;
+      }
+      return arr.slice(0, Math.min(count, total));
+    }
+
+    function initEdges() {
+      for (var l = 0; l < NUM_TRANSITIONS; l++) {
+        edges[l] = [];
+        for (var i = 0; i < COUNTS[l]; i++) {
+          for (var j = 0; j < COUNTS[l + 1]; j++) {
+            edges[l].push({ i: i, j: j });
+          }
+        }
+      }
+    }
+
+    function updateSliceBarTarget(d, litOutSet) {
+      var litArr = Array.from(litOutSet);
+      var topPick = litArr.length ? litArr[Math.floor(Math.random() * litArr.length)] : 2;
+      for (var i = 0; i < COUNTS[2]; i++) {
+        if (i === topPick) {
+          sliceBarTarget[d][i] = 0.75 + Math.random() * 0.22;
+        } else if (litOutSet.has(i)) {
+          sliceBarTarget[d][i] = 0.40 + Math.random() * 0.34;
+        } else {
+          sliceBarTarget[d][i] = 0.14 + Math.random() * 0.36;
+        }
+      }
+    }
+
+    function spawnTransitionForSlice(d, tIdx, initialAge) {
+      var sw = sliceWave[d];
+      var seedNodes = (tIdx > 0) ? sw.lastDstSet : null;
+
+      var candidates = [];
+      if (seedNodes && seedNodes.size > 0) {
+        for (var idx = 0; idx < edges[tIdx].length; idx++) {
+          if (seedNodes.has(edges[tIdx][idx].i)) candidates.push(idx);
+        }
+      } else {
+        for (var idx2 = 0; idx2 < edges[tIdx].length; idx2++) candidates.push(idx2);
+      }
+
+      var k = (tIdx === NUM_TRANSITIONS - 1 ? 5 : 4) + Math.floor(Math.random() * 3);
+      var picked = pickRandomIndices(candidates.length, k);
+      var edgeIndices = picked.map(function (p) { return candidates[p]; });
+
+      var srcSet = new Set();
+      var dstSet = new Set();
+      edgeIndices.forEach(function (edgeIdx) {
+        var e = edges[tIdx][edgeIdx];
+        srcSet.add(e.i);
+        dstSet.add(e.j);
+      });
+
+      sw.lastDstSet = dstSet;
+      sw.activeItems.push({
+        tIdx: tIdx,
+        edgeIndices: edgeIndices,
+        srcSet: srcSet,
+        dstSet: dstSet,
+        age: initialAge
+      });
+
+      if (tIdx === NUM_TRANSITIONS - 1) {
+        updateSliceBarTarget(d, dstSet);
+      }
+    }
+
+    function resetSimulation() {
+      for (var c = 0; c < TOTAL_SLICES; c++) randomizeMatrixCol(c);
+      for (var d = 0; d < TOTAL_SLICES; d++) {
+        var sw = sliceWave[d];
+        sw.u = (d * 0.42) % NUM_TRANSITIONS;
+        sw.activeItems = [];
+        sw.lastDstSet = null;
+        var startStep = Math.floor(sw.u);
+        sw.lastSpawnedStep = startStep;
+        for (var t = 0; t <= startStep; t++) {
+          spawnTransitionForSlice(d, t, sw.u - t);
+        }
+        if (startStep < NUM_TRANSITIONS - 1) {
+          updateSliceBarTarget(d, new Set([2, 6, 12]));
+        }
+      }
+    }
+
+    function ageToIntensity(age) {
+      if (age <= 0 || age >= 2.75) return 0;
+      if (age < 0.22) return age / 0.22;
+      if (age <= 1.0) return 1.0;
+      if (age <= 2.0) return 1.0 - 0.74 * (age - 1.0);
+      return Math.max(0, 0.26 * (1.0 - (age - 2.0) / 0.75));
+    }
+
+    function computeLayout(w, h) {
+      var padTop = 36;
+      var padBot = 12;
+      var usableH = Math.max(120, h - padTop - padBot);
+
+      /* 三层神经网络拉宽间距 */
+      var xPositions = [
+        w * 0.245,
+        w * 0.435,
+        w * 0.625
+      ];
+
+      function makeCol(x, topN, botN, r, tight) {
+        var arr = [];
+        var gapH = usableH * (tight ? 0.08 : 0.13);
+        var totalSpan = tight ? usableH * 0.74 : usableH;
+        var topOffset = padTop + (usableH - totalSpan) * 0.56;
+        var topH = (totalSpan - gapH) * (topN / (topN + botN));
+        var botH = (totalSpan - gapH) * (botN / (topN + botN));
+        for (var i = 0; i < topN; i++) {
+          arr.push({ x: x, y: topOffset + (i + 0.5) * (topH / topN), r: r, idx: i });
+        }
+        for (var j = 0; j < botN; j++) {
+          arr.push({ x: x, y: topOffset + topH + gapH + (j + 0.5) * (botH / botN), r: r, idx: topN + j });
+        }
+        return arr;
+      }
+
+      for (var l = 0; l < NUM_LAYERS - 1; l++) {
+        layerNodes[l] = makeCol(xPositions[l], TOP_HID, BOT_HID, 4.0, true);
+      }
+      layerNodes[NUM_LAYERS - 1] = makeCol(xPositions[NUM_LAYERS - 1], OUT_TOP, OUT_BOT, 3.6, false);
+    }
+
+    function resize() {
+      if (!canvas) return;
+      var dpr = window.devicePixelRatio || 1;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      computeLayout(rect.width, rect.height);
+    }
+
+    function getPalette() {
+      var dark = root && root.classList.contains('dark');
+      return dark
+        ? { paper: '18,26,40', ink: '232,238,251', acc: '111,151,255' }
+        : { paper: '231,232,236', ink: '14,29,64', acc: '57,100,254' };
+    }
+
+    function drawStaggeredMatrices(w, h, pal) {
+      var baseX = 3;
+      var baseY = h * 0.21;
+      var matH = h * 0.66;
+      var colW = Math.min(42, w * 0.040);
+
+      for (var c = TOTAL_SLICES - 1; c >= 0; c--) {
+        var offsetX = c * Math.min(24, w * 0.024);
+        var offsetY = -c * 10;
+        var x = baseX + offsetX;
+        var y = baseY + offsetY;
+        var alpha = 0.80 * SLICE_ALPHA[c];
+
+        ctx.fillStyle = 'rgba(' + pal.paper + ',0.86)';
+        ctx.fillRect(x - 3, y - 4, colW + 6, matH + 8);
+
+        var brk = 5;
+        ctx.strokeStyle = 'rgba(' + pal.ink + ',' + alpha + ')';
+        ctx.lineWidth = c === 0 ? 1.25 : 0.85;
+        ctx.beginPath();
+        ctx.moveTo(x + brk, y); ctx.lineTo(x, y); ctx.lineTo(x, y + matH); ctx.lineTo(x + brk, y + matH);
+        ctx.moveTo(x + colW - brk, y); ctx.lineTo(x + colW, y); ctx.lineTo(x + colW, y + matH); ctx.lineTo(x + colW - brk, y + matH);
+        ctx.stroke();
+
+        var vals = matrixCols[c];
+        ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(' + pal.ink + ',' + alpha + ')';
+        var rowStep = (matH - 14) / vals.length;
+        for (var r = 0; r < vals.length; r++) {
+          var ry = y + 7 + (r + 0.5) * rowStep;
+          ctx.fillText(vals[r].toFixed(1), x + colW - 6, ry);
+        }
+      }
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    function drawEllipsis(x, yMid, color) {
+      ctx.fillStyle = color;
+      for (var k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        ctx.arc(x, yMid + k * 7, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawBlurredWord(xRight, y, segments, alpha, pal) {
+      ctx.save();
+      ctx.filter = 'blur(1.25px)';
+      var hBar = 5.6;
+      var gap = 3.2;
+      var cursor = xRight;
+
+      for (var s = segments.length - 1; s >= 0; s--) {
+        var segW = segments[s];
+        var xStart = cursor - segW;
+        ctx.fillStyle = 'rgba(' + pal.ink + ',' + alpha + ')';
+        ctx.beginPath();
+        ctx.roundRect(xStart, y - hBar / 2, segW, hBar, 2.2);
+        ctx.fill();
+        cursor = xStart - gap;
+      }
+      ctx.restore();
+    }
+
+    function draw() {
+      if (!canvas || !ctx) return;
+      var rect = canvas.getBoundingClientRect();
+      var w = rect.width, h = rect.height;
+      if (!w || !h) return;
+
+      ctx.clearRect(0, 0, w, h);
+      if (!layerNodes[0].length) computeLayout(w, h);
+
+      var pal = getPalette();
+
+      if (flowReveal > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = flowReveal;
+        drawStaggeredMatrices(w, h, pal);
+        ctx.restore();
+      }
+
+      var depthStepX = 8.0;
+      var depthStepY = -5.5;
+
+      var baseVocabXRight = w * 0.725;
+      var baseAxisX = w * 0.742;
+      var maxBarW = Math.max(40, w - baseAxisX - (TOTAL_SLICES - 1) * depthStepX - 4);
+
+      for (var d = TOTAL_SLICES - 1; d >= 0; d--) {
+        var ox = d * depthStepX;
+        var oy = d * depthStepY;
+        var sA = SLICE_ALPHA[d];
+        var sw = sliceWave[d];
+
+        if (flowReveal > 0.01) {
+          for (var l = 0; l < NUM_TRANSITIONS; l++) {
+            var fromArr = layerNodes[l];
+            var toArr = layerNodes[l + 1];
+            ctx.beginPath();
+            for (var k = 0; k < edges[l].length; k++) {
+              var e = edges[l][k];
+              ctx.moveTo(fromArr[e.i].x + ox, fromArr[e.i].y + oy);
+              ctx.lineTo(toArr[e.j].x + ox, toArr[e.j].y + oy);
+            }
+            ctx.strokeStyle = 'rgba(' + pal.ink + ',' + (0.095 * sA * flowReveal) + ')';
+            ctx.lineWidth = d === 0 ? 0.65 : 0.5;
+            ctx.stroke();
+          }
+        }
+
+        var nodeFlash = [];
+        for (var nl = 0; nl < NUM_LAYERS; nl++) nodeFlash.push(new Array(COUNTS[nl]).fill(0));
+
+        if (flowReveal > 0.01) {
+          for (var idx = 0; idx < sw.activeItems.length; idx++) {
+            var item = sw.activeItems[idx];
+            var intensity = ageToIntensity(item.age) * flowReveal;
+            if (intensity <= 0.01) continue;
+
+            var fArr = layerNodes[item.tIdx];
+            var tArr = layerNodes[item.tIdx + 1];
+
+            ctx.beginPath();
+            for (var k2 = 0; k2 < item.edgeIndices.length; k2++) {
+              var e2 = edges[item.tIdx][item.edgeIndices[k2]];
+              ctx.moveTo(fArr[e2.i].x + ox, fArr[e2.i].y + oy);
+              ctx.lineTo(tArr[e2.j].x + ox, tArr[e2.j].y + oy);
+            }
+            ctx.strokeStyle = 'rgba(' + pal.acc + ',' + ((0.10 + intensity * 0.42) * sA * flowReveal) + ')';
+            ctx.lineWidth = (d === 0 ? 0.7 : 0.5) + intensity * 0.65 * sA;
+            ctx.stroke();
+
+            item.srcSet.forEach(function (si) {
+              if (intensity > nodeFlash[item.tIdx][si]) nodeFlash[item.tIdx][si] = intensity;
+            });
+            item.dstSet.forEach(function (di) {
+              if (intensity > nodeFlash[item.tIdx + 1][di]) nodeFlash[item.tIdx + 1][di] = intensity;
+            });
+          }
+        }
+
+        for (var l2 = 0; l2 < NUM_LAYERS; l2++) {
+          var nodes = layerNodes[l2];
+          if (d === 0) {
+            var topN = l2 === NUM_LAYERS - 1 ? OUT_TOP : TOP_HID;
+            drawEllipsis(nodes[0].x + ox, (nodes[topN - 1].y + nodes[topN].y) / 2 + oy, 'rgba(' + pal.ink + ',0.5)');
+          }
+
+          for (var ni = 0; ni < nodes.length; ni++) {
+            var n = nodes[ni];
+            var lit = nodeFlash[l2][ni];
+            var nr = d === 0 ? n.r : n.r * 0.88;
+
+            ctx.save();
+            if (lit > 0.06 && d <= 1) {
+              ctx.shadowColor = 'rgba(' + pal.acc + ',' + (0.55 * sA) + ')';
+              ctx.shadowBlur = lit * 4.5 * sA;
+            }
+            ctx.beginPath();
+            ctx.arc(n.x + ox, n.y + oy, nr, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(' + pal.paper + ',0.92)';
+            ctx.fill();
+            if (lit > 0.01) {
+              ctx.fillStyle = 'rgba(' + pal.acc + ',' + (lit * 0.78 * sA) + ')';
+              ctx.fill();
+            }
+            ctx.strokeStyle = lit > 0.15
+              ? 'rgba(' + pal.acc + ',' + ((0.45 + lit * 0.50) * sA) + ')'
+              : 'rgba(' + pal.ink + ',' + (0.42 * sA) + ')';
+            ctx.lineWidth = (d === 0 ? 1.15 : 0.85) + lit * 0.45 * sA;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        if (flowReveal > 0.01) {
+          var vocabXRight = baseVocabXRight + ox;
+          var axisX = baseAxisX + ox;
+          var lOut = layerNodes[NUM_LAYERS - 1];
+
+          if (d < TOTAL_SLICES - 1) {
+            ctx.fillStyle = 'rgba(' + pal.paper + ',' + (0.40 * flowReveal) + ')';
+            ctx.fillRect(vocabXRight - 42, 22 + oy, maxBarW + 52, h - 32);
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(axisX, 32 + oy);
+          ctx.lineTo(axisX, h - 12 + oy);
+          ctx.strokeStyle = 'rgba(' + pal.ink + ',' + (0.72 * sA * flowReveal) + ')';
+          ctx.lineWidth = d === 0 ? 1.35 : 0.85;
+          ctx.stroke();
+
+          if (d === 0) {
+            var midY = (lOut[OUT_TOP - 1].y + lOut[OUT_TOP].y) / 2 + oy;
+            drawEllipsis(vocabXRight - 14, midY, 'rgba(' + pal.ink + ',' + (0.55 * flowReveal) + ')');
+          }
+
+          for (var oi = 0; oi < lOut.length; oi++) {
+            var ny = lOut[oi].y + oy;
+            var oLit = nodeFlash[NUM_LAYERS - 1][oi];
+
+            var wordAlpha = (0.36 + oLit * 0.42) * sA * flowReveal;
+            drawBlurredWord(vocabXRight, ny, WORD_BLOCKS[oi], wordAlpha, pal);
+
+            var barW = sliceBarCurrent[d][oi] * maxBarW;
+            if (barW > 0.5) {
+              var barAlpha = (0.72 + oLit * 0.24) * sA * flowReveal;
+              ctx.fillStyle = 'rgba(' + pal.acc + ',' + barAlpha + ')';
+              ctx.fillRect(axisX + 2, ny - 4.2, barW, 8.4);
+            }
+          }
+        }
+      }
+    }
+
+    var lastTime = 0;
+    function tick(now) {
+      if (!running) return;
+      if (!lastTime) lastTime = now;
+      var dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      var spd = C.speed || 1;
+
+      if (flowActive) {
+        if (flowReveal < 1) {
+          flowReveal = Math.min(1, flowReveal + dt * 7.5 * spd);
+        }
+
+        for (var d = 0; d < TOTAL_SLICES; d++) {
+          var lerpFactor = Math.min(1, dt * SLICE_BAR_LERP[d]);
+          for (var i = 0; i < COUNTS[2]; i++) {
+            sliceBarCurrent[d][i] += (sliceBarTarget[d][i] - sliceBarCurrent[d][i]) * lerpFactor;
+          }
+        }
+
+        for (var c = 0; c < TOTAL_SLICES; c++) {
+          matrixTimers[c] += dt * spd;
+          if (matrixTimers[c] >= MATRIX_INTERVALS[c]) {
+            matrixTimers[c] %= MATRIX_INTERVALS[c];
+            randomizeMatrixCol(c);
+          }
+        }
+
+        for (var sd2 = 0; sd2 < TOTAL_SLICES; sd2++) {
+          var sw = sliceWave[sd2];
+          var du = (dt * spd) / sw.stepDur;
+
+          for (var idx = sw.activeItems.length - 1; idx >= 0; idx--) {
+            sw.activeItems[idx].age += du;
+            if (sw.activeItems[idx].age >= 2.75) {
+              sw.activeItems.splice(idx, 1);
+            }
+          }
+
+          sw.u += du;
+          if (sw.u >= NUM_TRANSITIONS) {
+            sw.u -= NUM_TRANSITIONS;
+            sw.lastSpawnedStep = -1;
+            sw.lastDstSet = null;
+            sw.stepDur = SLICE_STEP_DURATIONS[sd2] * (0.90 + Math.random() * 0.20);
+          }
+
+          var curStep = Math.floor(sw.u);
+          if (curStep > sw.lastSpawnedStep) {
+            for (var s = sw.lastSpawnedStep + 1; s <= curStep; s++) {
+              spawnTransitionForSlice(sd2, s, sw.u - s);
+            }
+            sw.lastSpawnedStep = curStep;
+          }
+        }
+      }
+
+      draw();
+      rafId = requestAnimationFrame(tick);
+    }
+
+    return {
+      init: function () {
+        canvas = document.getElementById('nnCanvas');
+        if (!canvas) return;
+        ctx = canvas.getContext('2d');
+        flowActive = false;
+        flowReveal = 0;
+        initEdges();
+        resetSimulation();
+        resize();
+        if (!running) {
+          running = true;
+          lastTime = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+      },
+      startFlow: function () {
+        if (flowActive) return;
+        flowActive = true;
+        flowReveal = 0.22;
+        sliceWave[0].u = 0;
+        sliceWave[0].lastSpawnedStep = 0;
+        sliceWave[0].lastDstSet = null;
+        sliceWave[0].activeItems = [];
+        spawnTransitionForSlice(0, 0, 0.05);
+      },
+      resize: resize,
+      drawOnce: function () {
+        resize();
+        draw();
+      },
+      stop: function () {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+  })();
+
+  /* ── 乱码解码与 AI 拟合（仅保留主标题动画，其余删除元素已清理） ─── */
   var POOL_EN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>';
-  var POOL_ZH = '深度求索数据流内核链路权限索引模型潜行认证解封对话推理档案舱潜航校准矢量节点矩阵频段指令缓存指针队列帧数构▓▒░';
   function outCubic(p) { return 1 - Math.pow(1 - p, 3); }
   function hash2(a, b) {
     var x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
     return x - Math.floor(x);
   }
-  /* 对文本节点做解码：__raw 存原文，逐帧把尾部换成乱码。
-     时间一律取 performance.now()，不用 rAF 回调的时间戳 —— 两者的时钟
-     在部分环境（虚拟时间、离屏/无 vsync）能差出好几秒，一差就 p<0，
-     下面从 solved 开始补齐的循环会多吐上千个字符。p 再夹到 [0,1] 兜底。 */
-  function decodeNode(node, dur, seed, tail) {
-    if (!node || node.nodeType !== 3) return;
-    var raw = node.__raw != null ? node.__raw : (node.__raw = node.nodeValue);
-    if (!raw) return;
-    var pool = /[\u4e00-\u9fff]/.test(raw) ? POOL_ZH : POOL_EN;
-    var n = raw.length, t0 = performance.now(), t = tail == null ? 3 : tail;
-    function frame() {
-      var now = performance.now();
-      var p = Math.min(1, Math.max(0, (now - t0) / dur));
-      var solved = Math.floor(outCubic(p) * n);
-      var out = raw.slice(0, solved);
-      var tick = Math.floor(now / 32);
-      /* 未解锁的位置全部补乱码：长度始终等于原文，右端不会忽长忽短 */
-      for (var i = solved; i < n; i++) {
-        out += pool.charAt(Math.floor(hash2(i + seed * 31, tick) * pool.length));
-      }
-      node.nodeValue = out;
-      if (p < 1) requestAnimationFrame(frame);
-      else node.nodeValue = raw;
-    }
-    requestAnimationFrame(frame);
-  }
-  /* 清单一项：编号 / 中文名 / 英文小注 / 状态 各自解码，轻微错峰 */
-  function decodeItem(li, dur) {
-    var list = [];
-    var n = li.querySelector('.n');
-    var nm = li.querySelector('.nm');
-    var sm = li.querySelector('.nm small');
-    var st = li.querySelector('.st');
-    if (n && n.firstChild) list.push(n.firstChild);
-    if (nm && nm.firstChild && nm.firstChild.nodeType === 3) list.push(nm.firstChild);
-    if (sm && sm.firstChild) list.push(sm.firstChild);
-    if (st && st.firstChild) list.push(st.firstChild);
-    list.forEach(function (node, k) { decodeNode(node, dur, k + 1, 2); });
-  }
-  /* 标题整行乱码：长度长，尾部长 3 位更像终端解码 */
   function scrambleLine(el, dur, seed) {
     if (!el) return;
     var raw = el.getAttribute('data-text') || el.textContent;
@@ -569,27 +889,8 @@ main{z-index:2}
     }
     requestAnimationFrame(frame);
   }
-  /* 拟合读数跟着轮次跳，不是线性爬 */
-  function setFitMeter(step, total) {
-    var loss = document.getElementById('fitLoss');
-    var ep = document.getElementById('fitEp');
-    if (!loss || !ep) return;
-    var p = total ? step / total : 1;
-    loss.textContent = (0.842 * Math.pow(1 - p, 2.2) + 0.004).toFixed(3);
-    ep.textContent = String(Math.round(p * 84)).padStart(2, '0');
-  }
 
-  /* ── A · AI 拟合：一串乱码 → 另一串（多几个对的）→ 直到全对 ────────
-     过渡不靠膨动，靠"乱码修正"：
-     · 未确定的字每 CHURN 毫秒重刷一批 —— 整块始终在轻轻抖；
-     · 每轮把几个位置钉成正字，钉上去那一下带一个 3px 的落位小顿；
-     · 钉住的字从此一动不动，也不再参与重刷（这是逐字拆格的理由）；
-     · 两行的位置各自洗牌后再交错成一条队列：每轮都同时动到两行。
-     逐字格必须"冻结几何"：每格宽 = 该位置最终那个字的步进 + 字距，
-     再按整串实测宽度把 kerning 的余量摊掉。这样乱码换字时整块宽度
-     一动不动，右缘不会跟着抖，两行墨迹右缘的对齐也不会被破坏。
-     ─────────────────────────────────────────────────────────────── */
-  var _advCache = {};
+  var _advCache = {}, _icv = null, _icx = null;
   function advOf(ch, font, size) {
     var key = size + '|' + font + '|' + ch;
     if (_advCache[key] != null) return _advCache[key];
@@ -599,8 +900,6 @@ main{z-index:2}
         _icx = _icv.getContext('2d', { willReadFrequently: true });
       } catch (e) { _icx = null; }
     }
-    /* 拿不到 canvas（无 GPU 环境 / 老浏览器）就按大写字母平均步进估，
-       几何照样冻结，只是格宽不是逐字精确 */
     var w = _icx ? (_icx.font = font, _icx.measureText(ch).width) : size * 0.62;
     _advCache[key] = w;
     return w;
@@ -618,7 +917,6 @@ main{z-index:2}
     for (var t0i = 0; t0i < raws.length; t0i++) total += raws[t0i].length;
     if (!total) return;
 
-    /* 先量几何：字号、字距、整串实测宽度、每个位置的字形步进 */
     var FS = [], FONT = [], LS = [], DELTA = [], ADV = [];
     for (var g = 0; g < lines.length; g++) {
       var cs = getComputedStyle(lines[g]);
@@ -638,12 +936,11 @@ main{z-index:2}
         rng.selectNodeContents(lines[g]);
         var rects = rng.getClientRects();
         if (rects.length) measured = rects[rects.length - 1].right - rects[0].left;
-      } catch (e) { /* 量不到就按字距算 */ }
+      } catch (e) {}
       FS.push(fs); FONT.push(font); LS.push(ls); ADV.push(advs);
       DELTA.push(measured ? (measured - sum) / raws[g].length : 0);
     }
 
-    /* 逐字格：固定宽度，只换字 */
     var cells = [], pools = [];
     for (var li = 0; li < lines.length; li++) {
       var row = [], prow = [], frag = document.createDocumentFragment();
@@ -656,7 +953,6 @@ main{z-index:2}
         c.style.width = (ADV[li][ci] + LS[li] + DELTA[li]).toFixed(2) + 'px';
         frag.appendChild(c);
         row.push(c);
-        /* 乱码只能从"步进接近"的字里挑：宽度冻结了，宽字会压到邻居 */
         var tol = ADV[li][ci] * 0.06, cand = [];
         for (var pk = 0; pk < POOL_EN.length; pk++) {
           var ck = POOL_EN.charAt(pk);
@@ -680,11 +976,7 @@ main{z-index:2}
       pools.push(prow);
     }
 
-    var ROUNDS = 7;
-    var CHURN = 48;          /* 乱码重刷间隔 */
-    var HOLD = 190;          /* 每轮之间停多久 */
-
-    /* 每行各自洗牌，再交错成一条队列 */
+    var ROUNDS = 7, CHURN = 48, HOLD = 190;
     var perLine = [];
     for (var l0 = 0; l0 < raws.length; l0++) {
       var arr = [];
@@ -733,23 +1025,19 @@ main{z-index:2}
       var id = setTimeout(churnLoop, ms(CHURN));
       timers.push(id);
     }
-    /* 钉住一个字：真字落位 + 一个 3px 的下落小顿 */
     function lock(a, i) {
       var cell = cells[a][i], ch = raws[a].charAt(i);
       if (cell.__ch !== ch) { cell.__ch = ch; cell.textContent = ch; }
       cell.classList.remove('lock');
-      void cell.offsetWidth;                 /* 强制重排，动画才能重复触发 */
+      void cell.offsetWidth;
       cell.classList.add('lock');
       var id = setTimeout(function () { cell.classList.remove('lock'); }, ms(300));
       timers.push(id);
     }
-    /* 收尾：换回整串文本 —— 定格之后不再需要逐字格，
-       恢复成普通文本，窗口缩放时 fitLines 重新算字距才不会被冻结的格宽挡住 */
     function settleText() {
       if (finished) return;
       doneFit = true;
       for (var a = 0; a < lines.length; a++) lines[a].textContent = raws[a];
-      setFitMeter(plan.length, plan.length);
     }
     function nextRound() {
       if (finished || doneFit) return;
@@ -765,19 +1053,15 @@ main{z-index:2}
         lock(pos[0], pos[1]);
         solvedCount++;
       }
-      setFitMeter(round, plan.length);
       var id = setTimeout(nextRound, ms(HOLD));
       timers.push(id);
     }
 
-    renoise();                               /* 第一串：全乱码，没有一处是对的 */
+    renoise();
     var id0 = setTimeout(function () { churnLoop(); nextRound(); }, ms(150));
     timers.push(id0);
   }
 
-  /* 标题按模式启动。
-     乱码版：上行 s3、下行 s4，按瑞士式错峰依次解码。
-     拟合版：两行只能起一次，一次就把两行都带上（同时变化）。 */
   var fitStarted = false;
   function startTitle(idx) {
     var lns = root.querySelectorAll('.word .ln');
@@ -790,11 +1074,6 @@ main{z-index:2}
     fitSequence([lns[0], lns[1]], 3);
   }
 
-  /* ── 两行主字对齐（墨迹级，不是盒子级）─────────────────────────
-     DOM 的 Range 会把负字距算进宽度，量出来不准；这里改成在 canvas 上
-     逐字符绘制 + 扫描最右不透明像素，再二分字距让 HARNESS 的墨迹右缘
-     与 DEEPSEEK 的完全重合。缩到 96px 字号算比例，误差 < 0.3%。────── */
-  var _icv = null, _icx = null;
   function inkRightCanvas(text, lsPx, font, size) {
     if (!_icv) {
       _icv = document.createElement('canvas');
@@ -823,30 +1102,20 @@ main{z-index:2}
   }
 
   function fitLines() {
+    var wordEl = root && root.querySelector('.word');
+    var nnWrap = root && root.querySelector('.nn-wrap');
     var spans = root && root.querySelectorAll('.word span');
     if (!spans || spans.length < 2) return;
-    var a = spans[0], b = spans[1];
-    var cs = getComputedStyle(b);
-    var size = Math.min(96, parseFloat(cs.fontSize) || 96);
-    var font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
-    var baseEm = -0.042;                          /* CSS 里的原始字距 */
-    /* 量的是正解（data-text），不是当前帧的乱码 —— 拟合播放中重算也不会跑偏 */
-    var ta = a.getAttribute('data-text') || a.textContent;
-    var tb = b.getAttribute('data-text') || b.textContent;
-    try {
-      var target = inkRightCanvas(ta, baseEm * size, font, size);
-      if (!target) return;
-      var lo = -0.06 * size, hi = 0.18 * size, mid = 0;
-      for (var it = 0; it < 13; it++) {
-        mid = (lo + hi) / 2;
-        var w = inkRightCanvas(tb, mid, font, size);
-        if (w < target) lo = mid; else hi = mid;
+    spans[1].style.letterSpacing = '';
+    if (wordEl && nnWrap) {
+      var w = wordEl.getBoundingClientRect().width;
+      if (w > 120) {
+        nnWrap.style.width = Math.round(w) + 'px';
+        NN.resize();
       }
-      b.style.letterSpacing = (mid / size).toFixed(4) + 'em';
-    } catch (e) { /* canvas 不可用时保持 CSS 默认字距 */ }
+    }
   }
 
-  /* 页眉日期：用当天日期，别写死 */
   function stampDate() {
     var el = document.getElementById('sysDate');
     if (!el) return;
@@ -855,18 +1124,16 @@ main{z-index:2}
     el.textContent = d.getFullYear() + ' / ' + p(d.getMonth() + 1) + ' / ' + p(d.getDate());
   }
 
-  /* 页脚 ARC 计数：七道弧依次落位，数字跟着走 */
-  function arcCount(n, total) {
+  function layerCount(n, total) {
     var el = document.getElementById('arcNo');
     if (!el || finished) return;
     el.textContent = String(n).padStart(2, '0');
     if (n < total) {
-      var id = setTimeout(function () { arcCount(n + 1, total); }, ms(95));
+      var id = setTimeout(function () { layerCount(n + 1, total); }, ms(140));
       timers.push(id);
     }
   }
 
-  /* 数字计数：linear，不做缓动（瑞士式克制） */
   function countTo(node, to, dur) {
     var t0 = performance.now();
     function frame() {
@@ -883,7 +1150,7 @@ main{z-index:2}
     card.id = 'swCard';
     card.innerHTML = '<div class="a">Welcome back</div>' +
       '<div class="b">' + (C.loginName || C.identity) + '</div>' +
-      '<div class="c">Session Established</div>';
+      '<div class="c">Session Established · Ctrl+Alt+B 可重播</div>';
     document.body.appendChild(card);
     requestAnimationFrame(function () { card.classList.add('in'); });
     setTimeout(function () {
@@ -896,21 +1163,17 @@ main{z-index:2}
     if (finished) return;
     finished = true;
     clearTimers();
-    if (root) root.classList.add('closing');   /* 弧反向收回 */
+    if (root) root.classList.add('closing');
     setTimeout(function () { if (root) root.classList.add('out'); }, ms(320));
-    document.documentElement.classList.remove('sw-lock');
     if (document.body) document.body.style.overflow = '';
     setTimeout(function () {
+      NN.stop();
       if (root) root.style.display = 'none';
       showCard();
       try { window.dispatchEvent(new CustomEvent('dsh-startup:done')); } catch (e) {}
-      if (typeof window.DSH_BOOT_READY__ === 'function') { try { window.DSH_BOOT_READY__(); } catch (e) {} }
-      else { window.DSH_BOOT_READY__ = Promise.resolve(true); }
     }, ms(820));
   }
 
-  /* ── 控制台：右上角 CFG，展开就是参数面板 ────────────────
-     只绑一次事件；每次 start 只同步当前值，避免 replay 后叠加监听器 */
   function buildConsole() {
     var cfg = document.getElementById('swCfg');
     if (!cfg) return;
@@ -921,17 +1184,16 @@ main{z-index:2}
     var elTitle = document.getElementById('cTitle');
     var elSpeed = document.getElementById('cSpeed');
     var elName = document.getElementById('cName');
-    var elSway = document.getElementById('cSway');
+    var elStay = document.getElementById('cStay');
     var elSpeedV = document.getElementById('cSpeedV');
     var panel = document.getElementById('cfgPanel');
 
-    /* 同步当前配置 */
     elTheme.value = C.theme;
     elTitle.value = C.titleMode;
     elSpeed.value = C.speed;
     elSpeedV.textContent = Number(C.speed).toFixed(2) + '×';
     elName.value = C.loginName || C.identity || '';
-    elSway.checked = !!C.sway;
+    elStay.checked = !!C.stayPreview;
 
     if (cfg.getAttribute('data-bound')) return;
     cfg.setAttribute('data-bound', '1');
@@ -943,22 +1205,22 @@ main{z-index:2}
     panel.addEventListener('click', function (e) { e.stopPropagation(); });
 
     elSpeed.addEventListener('input', function () {
-      elSpeedV.textContent = Number(this.value).toFixed(2) + '×';
+      C.speed = Math.min(3, Math.max(.35, Number(this.value) || 1));
+      elSpeedV.textContent = Number(C.speed).toFixed(2) + '×';
     });
 
-    /* 主题即时预览，不用等重播 */
     elTheme.addEventListener('change', function () {
       C.theme = this.value;
       if (!root) return;
       root.classList.toggle('dark', isDark());
       document.documentElement.classList.toggle('dark-base', isDark());
+      NN.drawOnce();
     });
 
-    elSway.addEventListener('change', function () {
-      if (root) root.classList.toggle('no-sway', !this.checked);
+    elStay.addEventListener('change', function () {
+      C.stayPreview = this.checked;
     });
 
-    /* 换标题动画要重播才看得出来，选完直接从头放一遍 */
     elTitle.addEventListener('change', function () {
       C.titleMode = this.value;
       if (window.DSH11_SPLASH_API__) window.DSH11_SPLASH_API__.replay();
@@ -969,7 +1231,7 @@ main{z-index:2}
       C.theme = elTheme.value;
       C.titleMode = elTitle.value;
       C.loginName = elName.value.trim() || C.identity;
-      C.sway = elSway.checked;
+      C.stayPreview = elStay.checked;
       panel.classList.remove('on');
       if (window.DSH11_SPLASH_API__) window.DSH11_SPLASH_API__.replay();
     });
@@ -982,62 +1244,46 @@ main{z-index:2}
     finish();
   }
 
-  /* 主序列 */
   async function run() {
     root.classList.add('s1');
-    await wait(240);
-    root.classList.add('s2');       /* 页眉线拉开 + 底环立起 */
-    await wait(200);
-    root.classList.add('s3');       /* 七道弧依次咬合，蓝弧最后落位 */
-    /* 深度与弧同步：弧扫完 = 到底 2025M，两者同一条时间线 */
-    startTitle(0);                  /* DEEPSEEK：拟合 / 乱码 */
+    await wait(120);
+    root.classList.add('s2');       /* 开场先迅速显现 3 层静态神经节点 */
+    await wait(280);
+    root.classList.add('s3');
+    startTitle(0);
+    NN.startFlow();                 /* 随 DEEPSEEK 开始同步启动高速数据流传 */
     countTo(document.getElementById('bigNum'), 2025, ms(1670));
-    arcCount(1, 7);
-    await wait(700);
-    root.classList.add('s4');       /* HARNESS 升起，红弧仍在收尾 */
+    layerCount(1, 3);
+    await wait(150);
+    root.classList.add('s4');       /* HARNESS 紧随升起，两行字与神经网络同频拟合流转 */
     startTitle(1);
-    await wait(340);
-    root.classList.add('s5');
-
-    var items = root.querySelectorAll('.mods li');
-    for (var i = 0; i < items.length; i++) {
-      if (finished) return;
-      items[i].classList.add('on');
-      decodeItem(items[i], ms(520));      /* 编号/中文/英文/状态一起解码 */
-      await wait(150);
-    }
-
-    await wait(900);                /* 停留：让末行清单和 2025 被读到 */
-
-    root.classList.add('s6');       /* 圆环开始极慢运转 */
-    await wait(560);
+    await wait(1350);
+    root.classList.add('s6');
+    await wait(450);
     root.classList.add('s7');
     await wait(1400);
-    finish();
+    if (!C.stayPreview) finish();
   }
 
   function start() {
     started = performance.now();
     skipped = false; finished = false;
-    fitStarted = false;              /* 重播时两行重新共用一次拟合 */
+    fitStarted = false;
     root = document.getElementById('sw-root');
-    buildDOM();
     if (!root) return;
 
     root.classList.toggle('dark', isDark());
     document.documentElement.classList.toggle('dark-base', isDark());
-    document.documentElement.classList.add('sw-lock');
     if (document.body) document.body.style.overflow = 'hidden';
-    root.classList.toggle('no-sway', !C.sway);
     root.classList.toggle('mode-fit', C.titleMode !== 'scramble');
     root.classList.toggle('mode-scramble', C.titleMode === 'scramble');
     buildConsole();
     drawGrid();
-    buildArcs();
+    fitLines();
+    NN.init();
     stampDate();
     fitLines();
     if (document.fonts && document.fonts.ready) {
-      /* 只在开头 500ms 内补算一次；播放中途重算会让字距突变，看着像抖动 */
       document.fonts.ready.then(function () {
         if (!finished && performance.now() - started < 500) fitLines();
       });
@@ -1047,105 +1293,33 @@ main{z-index:2}
       var rz;
       window.addEventListener('resize', function () {
         clearTimeout(rz);
-        /* 视口一变，弧的可见角度窗口就变了：按新窗口重算弧长/刻度，别让端头露进画面 */
-        rz = setTimeout(function () { buildArcs(true); fitLines(); }, 120);
+        rz = setTimeout(function () { fitLines(); NN.resize(); }, 100);
+      });
+      document.getElementById('swSkip').addEventListener('click', function (e) { e.stopPropagation(); skip(); });
+      document.addEventListener('keydown', function (e) {
+        var t = e.target;
+        var typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '');
+        if (e.key === 'Escape' && C.allowSkip && !typing) skip();
+        if (e.altKey && e.ctrlKey && (e.key === 'b' || e.key === 'B')) {
+          e.preventDefault();
+          window.DSH11_SPLASH_API__.replay();
+        }
       });
     }
 
-    /* 预览定格：?pose=1 */
-    if (/[?&]pose=1/.test(location.search)) {
-      root.classList.add('s1', 's2', 's3', 's4', 's5', 's7');
-      /* 定格模式：所有过渡一律关掉并写死终值，避免停在中间帧 */
-      root.querySelectorAll('.word span, .rule, .redbar, .go, .mods li').forEach(function (e) {
-        e.style.transition = 'none';
-      });
-      root.querySelectorAll('.word span').forEach(function (e) { e.style.clipPath = 'inset(0 0 0 0)'; });
-      root.querySelectorAll('.word .ln').forEach(function (e) {
-        e.style.animation = 'none'; e.style.opacity = '1';
-        e.style.filter = 'none'; e.style.transform = 'none';
-      });
-      root.querySelectorAll('.word .ln').forEach(function (e) {
-        var t = e.getAttribute('data-text'); if (t) e.textContent = t;
-      });
-      /* 伪元素（重影）没法用 inline 关，加一条 style 让定格图干净 */
-      var ps = document.createElement('style');
-      ps.textContent = '#sw-root .word .ln::before,#sw-root .word .ln::after' +
-        '{animation:none !important;opacity:0 !important;filter:none !important}';
-      document.head.appendChild(ps);
-      root.querySelector('.rule').style.transform = 'scaleX(1)';
-      root.querySelector('.redbar').style.width = '50%';
-      root.querySelectorAll('.go').forEach(function (e) { e.style.opacity = '1'; });
-      root.querySelectorAll('.arc-draw').forEach(function (c) {
-        c.style.transition = 'none'; c.style.strokeDashoffset = '0';
-      });
-      root.querySelectorAll('.tick').forEach(function (t) {
-        t.style.transition = 'none';
-        t.style.opacity = t.classList.contains('major') ? '.4' : '.2';
-      });
-      root.querySelectorAll('.arc-base').forEach(function (c) { c.style.opacity = '.055'; });
-      root.querySelector('.latch').style.transition = 'none';
-      root.querySelector('.latch').style.opacity = '1';
-      root.querySelector('.latch-note').style.transition = 'none';
-      root.querySelector('.latch-note').style.opacity = '.9';
-      root.querySelectorAll('.mods li').forEach(function (li) { li.classList.add('on'); });
-      var bn = document.getElementById('bigNum');
-      if (bn) bn.textContent = '0475';
-      var an = document.getElementById('arcNo');
-      if (an) an.textContent = '07';
-      var fl0 = document.getElementById('fitLoss');
-      if (fl0) fl0.textContent = '0.004';
-      var fe0 = document.getElementById('fitEp');
-      if (fe0) fe0.textContent = '84';
-      fitLines();
-      return;
-    }
-
-    /* 系统开了"减少动态效果"：直接呈现终态，停 0.9s 后进入会话 */
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) {
-      root.classList.add('s1', 's2', 's3', 's4', 's5', 's7');
-      root.querySelectorAll('.mods li').forEach(function (li) { li.classList.add('on'); });
-      var bn0 = document.getElementById('bigNum');
-      if (bn0) bn0.textContent = '2025';
-      var an0 = document.getElementById('arcNo');
-      if (an0) an0.textContent = '07';
-      fitLines();
-      setTimeout(finish, ms(900));
-      return;
-    }
-
-    document.getElementById('swSkip').addEventListener('click', function (e) { e.stopPropagation(); skip(); });
-    document.addEventListener('keydown', function (e) {
-      var t = e.target;
-      var typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '');
-      if (e.key === 'Escape' && C.allowSkip && !typing) skip();
-      if (e.altKey && e.ctrlKey && (e.key === 'b' || e.key === 'B')) {
-        e.preventDefault();
-        window.DSH11_SPLASH_API__.replay();
-      }
-    });
     run();
   }
 
   window.DSH11_SPLASH_API__ = {
     replay: function () {
-      finished = true; clearTimers();
+      finished = true; clearTimers(); NN.stop();
       root = document.getElementById('sw-root');
       if (root) {
         root.classList.remove('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'out', 'closing');
         root.style.display = '';
-        /* 先关掉过渡让弧瞬间回到起点，40ms 后再恢复，避免"倒放"一段 */
-        root.querySelectorAll('.arc-draw, .tick').forEach(function (e) { e.style.transition = 'none'; });
-        setTimeout(function () {
-          if (!root) return;
-          root.querySelectorAll('.arc-draw, .tick').forEach(function (e) { e.style.transition = ''; });
-        }, 40);
       }
       var bn = document.getElementById('bigNum'); if (bn) bn.textContent = '0000';
       var an = document.getElementById('arcNo'); if (an) an.textContent = '00';
-      var fl = document.getElementById('fitLoss'); if (fl) fl.textContent = '0.842';
-      var fe = document.getElementById('fitEp'); if (fe) fe.textContent = '00';
-      /* 解码过的文本要还原，否则重播会停在乱码上 */
       if (root) {
         root.querySelectorAll('.word .ln').forEach(function (el) {
           var t = el.getAttribute('data-text');
@@ -1154,15 +1328,7 @@ main{z-index:2}
           el.style.filter = '';
           el.style.transform = '';
         });
-        root.querySelectorAll('.mods li').forEach(function (li) {
-          li.classList.remove('on');
-          ['.n', '.nm', '.nm small', '.st'].forEach(function (sel) {
-            var el = li.querySelector(sel);
-            if (el && el.firstChild && el.firstChild.__raw != null) {
-              el.firstChild.nodeValue = el.firstChild.__raw;
-            }
-          });
-        });
+        root.querySelectorAll('.word span').forEach(function (el) { el.style.transform = ''; });
       }
       setTimeout(start, 40);
     },
@@ -1176,6 +1342,7 @@ main{z-index:2}
       if (!root || C.theme !== 'auto' || finished) return;
       root.classList.toggle('dark', isDark());
       document.documentElement.classList.toggle('dark-base', isDark());
+      NN.drawOnce();
     });
   }
 
