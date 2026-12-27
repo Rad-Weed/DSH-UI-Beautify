@@ -2,7 +2,7 @@
 
 为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、神经网络开屏动画与全局视觉增强的**纯 Cordis 插件**。
 
-- **当前版本**：`v1.1.0`
+- **当前版本**：`v1.2.0`
 - **包名 / 标识**：`dsh-ui-beautify` · 路由前缀 `/dsh-ui-beautify/*` · 全局调试对象 `window.__DSHUI__` · 存储键 `__dshui.*`
 - **设计边界**：零侵入页面布局、不修改 `app.asar`、不启动子进程或后台常驻服务、无任何网络请求与遥测。
 
@@ -17,8 +17,9 @@
 | **静态壁纸模式** | 支持 **背景（默认）** 与 **纹理**：背景模式将壁纸铺在最底层（浅色默认浓度 `0.35` / 薄纱 `8%`；深色 `0.70`）；纹理模式整页混合（浅色 `multiply 0.49`，深色 `lighten 0.85`）。 |
 | **深浅色与壁纸源** | 自动识别 `body[data-ds-dark-theme]`；桌面原图优先，缺失时自动回落包内 WebP（支持 `1080p` / `1440p` 自动适配与 `4K` 手动切换）；浅色提供 `deepseek` / `deepseek 黑白无水面`，深色提供 `暗夜`（`assets/deepseek-dark.webp`）。 |
 | **真毛玻璃（`backdrop-filter`）** | 覆盖对话主面板、用户输入气泡（支持透明/模糊/自定义配色，出厂 `40% 透 · 4px · #7cabfe`）、代码块/文件卡片、提问气泡、`ImageLightbox`、模型/指令菜单、模态弹窗与侧栏/插件/代码评审/统计页（默认模糊 `2px` · 白层 `40%`，DSH 面板 `13px` / `54%→87%`）。 |
-| **神经网络开屏 V2** | 全新 `assets/splash.html`：上方 **5 层 2.5D 神经网络数据流** Canvas 动画（矩阵输入 → 3 层脉冲节点传导 → 词条概率柱），下方 **镂空描边 + 轮廓内向阴影** `DEEPSEEK HARNESS` 主标题；随机触发「AI 拟合」/「乱码生成」，自动跟随深浅色并在收尾后弹出欢迎卡片。关闭开屏后启动对链外遮挡盖子一次清透、无闪烁。 |
-| **点击与焦点高可见性轮廓** | 默认开启，鼠标点击或键盘导航控件时绘制外扩 `5px` 纯黑细框 + 内外双向淡化阴影（平滑亮起后淡出）；自动包裹插件整卡热区、收紧返回栏，并过滤路由跳转时 React 自动聚焦第一项引起的误框。 |
+| **神经网络开屏 V2** | 5 层 2.5D 神经网络数据流 Canvas 动画（离屏图集 Sprite Atlas 预渲染 + 按需 rAF 帧循环，零逐帧 `ctx.filter`/`shadowBlur`），下方 **镂空描边 + 轮廓内向阴影** `DEEPSEEK HARNESS` 主标题；随机触发「AI 拟合」/「乱码生成」，跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
+| **模型级联菜单（Cascading Menu）** | 将模型选择菜单（模型 / 推理等级 / 智能体团队协作）从单页下钻升级为**左右平铺 + 悬停侧展子菜单**，严格白名单识别不误触权限等普通菜单；控制面板支持独立开关（`__dshui.cascadeMenu.v1`）。 |
+| **点击与焦点高可见性轮廓** | 默认开启，鼠标点击或键盘导航控件时绘制外扩 `5px` 纯黑细框 + 内外双向淡化阴影（平滑亮起后淡出）；精确类名边界匹配（不误框 `hRNjzW_itemIcon`/`itemLabel`），交互角色白名单与合成点击过滤避免误框容器或级联切换错位。 |
 | **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `6px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
 | **长会话与低内存保护** | 视口按需恢复最近 `15` 条气泡与 DSH 折叠历史，离开视口 3 分钟回收；当气泡 `>300` / 思考行 `>800` / DOM 节点 `>12000` 时自动降级省内存，回落阈值稳定 10 秒后自动恢复。 |
 
@@ -27,18 +28,27 @@
 ## 安装与使用
 
 ### 环境要求
-- Windows 10 / 11 + DeepSeek Harness 桌面端（已实测适配 `@deepseek-ai/dsh@0.3.0-rc.2` ~ `rc.5`）
+- Windows 10 / 11 + DeepSeek Harness 桌面端（已实测适配 `@deepseek-ai/dsh@0.3.0-rc.2` ~ `rc.5`，并兼容 `0.4.0-rc.1` 新 CSS Modules 哈希）
 - Node.js `>= 18`（Cordis 运行时由 DSH 宿主自带）
 
 ### 安装步骤
-1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.1.0.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
-2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.1.0`）。
+1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.0.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
+2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.0`）。
 3. **完全重启 DSH 客户端** 一次以生效（桌面壳注入行在启动时收集）。
 
 > 若安装过程遇到 pnpm 报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 等 lockfile 校验错误，请将 npm registry 指向官方源 `https://registry.npmjs.org/` 后重试。
 
+
+**插件管理器报 `pnpm.mjs` / `MODULE_NOT_FOUND` 时**：说明当前 DSH 的插件管理器运行时缺少 pnpm。可改用包内便携安装脚本，不依赖 DSH 的 pnpm：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-dsh-ui-beautify.ps1
+```
+
+或双击 `install-dsh-ui-beautify.cmd`。脚本会备份 profile `package.json`，以 junction 接入 `node_modules\dsh-ui-beautify` 并加入 `dsh.profile.bundles`；退出并重开 DSH 即可。卸载可使用 `-Uninstall`。
+
 ### 控制面板与快捷键
-- **左上角胶囊**：点击展开/收起「模式与壁纸」「开屏与系统」「毛玻璃与对话视效」三区控制面板，可拖动到页面任意位置。
+- **左上角胶囊**：点击展开/收起「模式与壁纸」「开屏与系统」「毛玻璃与对话视效」三区控制面板，支持拖动定位及**点击面板外部自动关闭（Light Dismiss）**。
 - **快捷键**：
   - `Ctrl+Shift+Alt+1`：关闭美化模式（平滑淡出并完整还原页面原生样式）
   - `Ctrl+Shift+Alt+2`：切换至静态 · 纹理模式
@@ -56,7 +66,7 @@
 | `setOpacity(v)` / `setScrim(v)` | 调整当前主题浓度（`0~1`） / 薄纱强度（`0~0.9`） |
 | `setFrostEnabled(v)` / `setFrostBlur(px)` / `setFrostAlpha(v)` | 开关毛玻璃 / 模糊半径（`0~30`） / 白层浓度（`0.02~0.85`） |
 | `setBubbleFx(v)` / `setAiReplyFx(v)` / `setCaretBlur(px)` | 开关气泡视觉 / AI 思考视效 / 光标光晕（`0~16`） |
-| `setFocusRing(v)` / `setMotion(v)` | 开关点击与焦点高可见轮廓 / 全局动效 |
+| `setFocusRing(v)` / `setCascadeMenu(v)` / `setMotion(v)` | 开关点击与焦点轮廓 / 模型级联菜单 / 全局动效 |
 | `splash.replay()` / `skip()` / `setEnabled(v)` / `setSound(v)` | 重播 / 跳过 / 开关开屏 / 开关音效 |
 | `switcher()` / `diag()` / `restoreDefaults()` / `uninstall()` | 切换器 / 诊断面板 / 恢复出厂默认 / 完整卸载并还原 DOM |
 
@@ -106,8 +116,8 @@ dsh-ui-beautify/
 ├── scripts/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
-│   ├── host.test.mjs            # Host 侧单元测试（32 项）
-│   ├── client.test.mjs          # Client 侧单元测试（122 项）
+│   ├── host.test.mjs            # Host 侧单元测试（34 项）
+│   ├── client.test.mjs          # Client 侧单元测试（127 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── cordis.patch.yml             # Cordis bundle 挂载声明
 ├── package.json
@@ -135,12 +145,16 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 32/32 · client 122/122**（总计 `154/154` 全部通过）。
+当前测试基线：**host 34/34 · client 127/127**（总计 `161/161` 全部通过）。
 
 ---
 
 ## 版本摘要（完整记录见 [CHANGELOG.md](CHANGELOG.md)）
 
+- **v1.2.0（2026-12-27）**：
+  - **模型级联菜单（Cascading Menu）与面板 Light Dismiss**：为模型选择菜单（模型 / 推理等级 / 智能体团队协作）提供左右平铺悬停侧展子菜单（严格白名单防误触普通菜单），控制面板新增「级联菜单」开关及点击外部自动关闭。
+  - **开屏 Canvas 离屏图集提速**：将每帧 ~95 次 `ctx.filter = blur()` 与 `shadowBlur` 预渲染为单张离屏 Sprite Atlas 与光晕精灵，缓存画布尺寸并改为 `startFlow()` 按需启动 rAF，软件光栅实测耗时从 ~8.4s 降至 ~4.0s。
+  - **安全与边界加固**：开屏 `postMessage` 校验 `source`/`origin`/`bridgeToken` 并兼容 `srcdoc`；开屏根节点改 `role="dialog"` 消除 `aria-hidden` 冲突；焦点轮廓改为精确类名词界、交互角色白名单与合成点击过滤；`/bg.png` 增加 `bigint stat` 元数据缓存与零字节桌面图回落；`/diag` 升级为带动作头与 32KB 限额的 `POST` 且 `selfRejection` 严格比对 `host:port`。
 - **v1.1.0（2026-12-26）**：
   - **神经网络开屏 V2**：接入 5 层 2.5D 神经网络数据流开屏动画，标题采用镂空描边 + 字形轮廓内向阴影且移除全屏窗口边框；宿主与客户端显式关闭 `stayPreview` 确保正常收尾揭幕。
   - **全量代码清洗与安全审查**：彻底清除 v1.0.2 遗留的重启键/`app.asar`/PowerShell/`child_process` 死代码与硬编码本机路径（`lib/index.js` 与 `lib/client.js` 合计精简超 1,000 行），同步清理开发仓库遗留文档个人路径、废弃 `restart/` 与 `theater.html`，重写全部文档。
@@ -159,9 +173,10 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 <details>
 <summary><b>English Summary</b></summary>
 
-**DSH UI Beautify (`v1.1.0`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a Neural Network V2 startup splash with hollow-outlined & inward-shadowed typography, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
+**DSH UI Beautify (`v1.2.0`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a Sprite-Atlas-accelerated Neural Network V2 startup splash with hollow-outlined & inward-shadowed typography, a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `154` tests (`32` host + `122` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `161` tests (`34` host + `127` client). MIT License.
 
 </details>
+

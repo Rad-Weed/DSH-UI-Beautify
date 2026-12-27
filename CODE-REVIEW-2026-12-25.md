@@ -191,3 +191,26 @@
 - 语法检查（`--check`）：`lib/client.js`、`lib/index.js`、`test/host.test.mjs`、`test/client.test.mjs` 全通过；
 - 单元测试：`host.test.mjs` `32/32` · `client.test.mjs` `122/122`（共 `154/154` 全部通过，含“Host 不含 `child_process`/`app.asar`/`powershell`/本机路径”不变式断言）；
 - 实机无头浏览器测试：通过 `injectSplashBridge` 验证神经网络 V2 浅色/深色开屏与 `done` 信号正常触发。
+
+---
+
+## 8. 第四轮专项性能优化、安全加固与级联菜单落地（v1.2.0，2026-12-27）
+
+### 8.1 6 项深度审查遗留项清零
+
+1. **开屏 Canvas 性能（`assets/splash.html`）**：每帧 ~95 次 `ctx.filter = blur()` 与节点 `ctx.shadowBlur` 改为按 `(theme, dpr)` 预烘焙 1 张垂直 `wordAtlas` 离屏图集 + 1 张径向 `glowSprite`；`resize()` 缓存 `viewW`/`viewH` 消除逐帧布局读取；`rAF` 改为 `startFlow()` 启动并在 `visibilitychange` 隐藏时暂停。软件光栅实测开屏耗时由 ~8.4s 降至 ~4.0s。
+2. **`postMessage` 跨文档鉴权（`lib/client.js` + `lib/index.js`）**：引入一次性 `bridgeToken`，桥接页优先发往 `location.origin`（仅 `srcdoc` 不透明源回退 `'*'`）并校验 `e.source === window.parent`；父页同时校验 `event.source === frame.contentWindow`、`data.token === bridgeToken` 与 `event.origin`（含 `srcdoc` 兜底白名单）。
+3. **开屏 ARIA 语义修复（`lib/client.js`）**：移除 `#__dshui-splash` 的 `aria-hidden="true"`，改用 `role="dialog"`、`aria-modal="true"`、`aria-label`，消除与内部 `#swSkip` 按钮的无障碍冲突。
+4. **菜单子串匹配收窄与焦点轮廓归一（`lib/client.js`）**：`FOCUS_RING_CLICK_SELECTOR` 与 `resolveFocusRingTarget` 改为精确类名词界（`.hRNjzW_item` / `.i9XceG_item` / `hasClassToken()`），彻底消除 `hRNjzW_itemIcon`/`itemLabel` 误命中；新增 `FOCUS_RING_INTERACTIVE_ROLES` 白名单排除菜单容器本体 `role="menu"`/`role="group"`，并屏蔽合成 `click`（`isTrusted === false` / `internalClick`）。
+5. **壁纸缓存与零字节校验（`lib/index.js`）**：`statNonEmptyFile` 统一拦截 0 字节桌面图并回落包内 WebP；`/bg.png` 引入基于 `bigint stat` 的缓存，超过 50ms 命中 `304` 实现零读盘、零 SHA-256，同时保底同毫秒等长覆写不复用旧 ETag。
+6. **`/diag` 写接口与 `selfRejection` 加固（`lib/index.js` + `lib/client.js`）**：`/diag` 改为仅接受 `POST` JSON + `x-dshui-action: diag`（上限 `32 KB`，超限 `413`）；`selfRejection()` 严格校验回环 `Origin` 的 `hostname` 与 `port` 与 `Host` 一致。
+
+### 8.2 新增交互功能
+
+- **模型级联菜单（Cascading Menu）**：仅针对模型选择菜单（`[data-model-menu-pane]` 或「模型 + 推理」双行特征，严格排除权限菜单等普通列表），悬停展开左侧镜像 + 右侧真实二级面板，支持面板开关与持久化；
+- **控制面板 Light Dismiss**：点击面板外部自动关闭。
+
+### 8.3 回归校验（v1.2.0）
+
+- 语法检查（`--check`）：`lib/client.js`、`lib/index.js`、`test/host.test.mjs`、`test/client.test.mjs` 全通过；
+- 单元测试：`host.test.mjs` `34/34` · `client.test.mjs` `127/127`（共 `161/161` 全部通过）。

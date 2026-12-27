@@ -1,7 +1,7 @@
 {
   "name": "dsh-ui-beautify",
-  "version": "1.1.0",
-  "description": "DSH UI Beautify（DSH 界面美化）· 给 DSH 页面加壁纸 + 真毛玻璃 + 神经网络数据流开屏动画（镂空内阴影主标题）+ 高可见性点击/焦点轮廓，纯 Cordis 插件。",
+  "version": "1.2.0",
+  "description": "DSH UI Beautify（DSH 界面美化）· 给 DSH 页面加壁纸 + 真毛玻璃 + 神经网络数据流开屏动画（离屏图集提速）+ 模型级联菜单 + 高可见性点击/焦点轮廓，纯 Cordis 插件。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -20,7 +20,9 @@
     "cordis.patch.yml",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "install-dsh-ui-beautify.ps1",
+    "install-dsh-ui-beautify.cmd"
   ],
   "dsh": {
     "bundle": {

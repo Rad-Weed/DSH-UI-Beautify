@@ -2,6 +2,22 @@
 
 All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in this file.
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **模型级联菜单（Cascading Menu）**：将 DSH 模型选择菜单（模型 / 推理等级 / 智能体团队协作）从单页下钻升级为左右平铺、悬停侧展子菜单；严格按 `[data-model-menu-pane]` 与模型/推理双行特征白名单识别，避免误触权限菜单等普通列表；控制面板新增「级联菜单：开/关」按钮与 `__DSHUI__.setCascadeMenu()`（持久化 `__dshui.cascadeMenu.v1`）。
+- **控制面板 Light Dismiss**：打开 `#__dshui-switcher` 后点击面板外部（非左上角胶囊区域）自动关闭并清理监听。
+
+### Performance & Security Hardening
+- **开屏 Canvas 离屏图集预渲染（`assets/splash.html`）**：按 `(theme, dpr)` 将 19 条模糊词条一次性预渲染至单张离屏图集 `wordAtlas`，节点光晕改为径向精灵 `glowSprite`，彻底移除每帧 ~95 次 `ctx.filter = blur()` 与 `ctx.shadowBlur`；缓存 `viewW`/`viewH` 消除逐帧 `getBoundingClientRect()`；改为仅在 `startFlow()` 激活时运行 `rAF` 并在页面隐藏时暂停。无头软件渲染实测耗时由 ~8.4s 降至 ~4.0s。
+- **开屏 `postMessage` 鉴权与 ARIA 修正**：每次挂载生成一次性 `bridgeToken`，桥接脚本按同源 `parentOrigin` 发送（仅 `srcdoc` 不透明源回退 `'*'`），父页联合校验 `source`、`origin`（兼容 `srcdoc` `'null'`）与 `token`；开屏根节点移除 `aria-hidden="true"`，改用 `role="dialog"` + `aria-modal="true"`。
+- **焦点轮廓命中目标归一**：将 `hRNjzW_item` / `i9XceG_item` / `panelRow` 改为精确类名词界匹配（不误框 `hRNjzW_itemIcon`/`itemLabel`）；引入 `FOCUS_RING_INTERACTIVE_ROLES` 交互角色白名单排除菜单容器本体 `role="menu"`/`role="group"`；过滤级联切换发出的合成 `click`（`isTrusted === false` / `internalClick`）并优化宽菜单行圆角。
+- **Host `/bg.png` 缓存与零字节回落**：统一 `statNonEmptyFile` 校验使 0 字节桌面图自动回落包内 WebP；`/bg.png` 新增基于 `bigint stat` 的缓存，超过 50ms 窗口命中 `304` 零读盘、零 SHA-256。
+- **Host `/diag` 升级 `POST` 与严格 `host:port` 同源校验**：`/diag` 改为仅接受 `POST` JSON + `x-dshui-action: diag`（限 `32 KB`，违规返回 `405`/`403`/`413`）；`selfRejection()` 严格比对回环 `Origin` 的 `hostname` 与 `port`。
+- **测试基线**：Host `34/34` · Client `127/127`（共 `161/161` 全部通过）。
+
+---
+
 ## [1.1.0] - 2026-12-26
 
 ### Added & Changed

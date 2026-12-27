@@ -334,6 +334,12 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
   var NN = (function () {
     var canvas = null, ctx = null, rafId = 0, running = false;
     var flowActive = false, flowReveal = 0;
+    var viewW = 0, viewH = 0, viewDpr = 1;
+    var wordAtlas = null, wordAtlasKey = '';
+    var glowSprite = null, glowSpriteKey = '';
+    var WORD_ATLAS_W = 56, WORD_SLOT_H = 16, WORD_ATLAS_PAD = 6;
+    var GLOW_SIZE = 28;
+    var visBound = false;
 
     var TOP_HID = 6, BOT_HID = 3;
     var OUT_TOP = 10, OUT_BOT = 9;
@@ -531,10 +537,13 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       var dpr = window.devicePixelRatio || 1;
       var rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      viewW = rect.width;
+      viewH = rect.height;
+      viewDpr = dpr;
+      canvas.width = Math.max(1, Math.floor(viewW * dpr));
+      canvas.height = Math.max(1, Math.floor(viewH * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      computeLayout(rect.width, rect.height);
+      computeLayout(viewW, viewH);
     }
 
     function getPalette() {
@@ -542,6 +551,63 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       return dark
         ? { paper: '18,26,40', ink: '232,238,251', acc: '111,151,255' }
         : { paper: '231,232,236', ink: '14,29,64', acc: '57,100,254' };
+    }
+
+    function ensureSprites(pal) {
+      var key = pal.ink + '|' + pal.acc + '|' + viewDpr;
+      if (wordAtlas && wordAtlasKey === key && glowSprite && glowSpriteKey === key) return;
+      try {
+        var ac = document.createElement('canvas');
+        ac.width = Math.max(1, Math.ceil(WORD_ATLAS_W * viewDpr));
+        ac.height = Math.max(1, Math.ceil(WORD_BLOCKS.length * WORD_SLOT_H * viewDpr));
+        var actx = ac.getContext('2d');
+        if (actx) {
+          actx.setTransform(viewDpr, 0, 0, viewDpr, 0, 0);
+          actx.filter = 'blur(1.25px)';
+          actx.fillStyle = 'rgb(' + pal.ink + ')';
+          var hBar = 5.6, gap = 3.2;
+          for (var oi = 0; oi < WORD_BLOCKS.length; oi++) {
+            var segs = WORD_BLOCKS[oi];
+            var cy = (oi + 0.5) * WORD_SLOT_H;
+            var cursor = WORD_ATLAS_W - WORD_ATLAS_PAD;
+            for (var s = segs.length - 1; s >= 0; s--) {
+              var segW = segs[s];
+              var xStart = cursor - segW;
+              actx.beginPath();
+              if (typeof actx.roundRect === 'function') actx.roundRect(xStart, cy - hBar / 2, segW, hBar, 2.2);
+              else actx.rect(xStart, cy - hBar / 2, segW, hBar);
+              actx.fill();
+              cursor = xStart - gap;
+            }
+          }
+          wordAtlas = ac;
+          wordAtlasKey = key;
+        }
+      } catch (err) {
+        wordAtlas = null;
+      }
+      try {
+        var gc = document.createElement('canvas');
+        gc.width = Math.max(1, Math.ceil(GLOW_SIZE * viewDpr));
+        gc.height = Math.max(1, Math.ceil(GLOW_SIZE * viewDpr));
+        var gctx = gc.getContext('2d');
+        if (gctx) {
+          gctx.setTransform(viewDpr, 0, 0, viewDpr, 0, 0);
+          var half = GLOW_SIZE / 2;
+          var grad = gctx.createRadialGradient(half, half, 1.5, half, half, half - 1);
+          grad.addColorStop(0, 'rgba(' + pal.acc + ',0.62)');
+          grad.addColorStop(0.5, 'rgba(' + pal.acc + ',0.24)');
+          grad.addColorStop(1, 'rgba(' + pal.acc + ',0)');
+          gctx.fillStyle = grad;
+          gctx.beginPath();
+          gctx.arc(half, half, half - 1, 0, Math.PI * 2);
+          gctx.fill();
+          glowSprite = gc;
+          glowSpriteKey = key;
+        }
+      } catch (err) {
+        glowSprite = null;
+      }
     }
 
     function drawStaggeredMatrices(w, h, pal) {
@@ -591,35 +657,31 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       }
     }
 
-    function drawBlurredWord(xRight, y, segments, alpha, pal) {
-      ctx.save();
-      ctx.filter = 'blur(1.25px)';
-      var hBar = 5.6;
-      var gap = 3.2;
-      var cursor = xRight;
-
-      for (var s = segments.length - 1; s >= 0; s--) {
-        var segW = segments[s];
-        var xStart = cursor - segW;
-        ctx.fillStyle = 'rgba(' + pal.ink + ',' + alpha + ')';
-        ctx.beginPath();
-        ctx.roundRect(xStart, y - hBar / 2, segW, hBar, 2.2);
-        ctx.fill();
-        cursor = xStart - gap;
-      }
-      ctx.restore();
+    function drawBlurredWord(xRight, y, rowIdx, alpha) {
+      if (!wordAtlas || alpha <= 0.005) return;
+      var prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = prevAlpha * alpha;
+      ctx.drawImage(
+        wordAtlas,
+        0, rowIdx * WORD_SLOT_H * viewDpr,
+        WORD_ATLAS_W * viewDpr, WORD_SLOT_H * viewDpr,
+        xRight - (WORD_ATLAS_W - WORD_ATLAS_PAD), y - WORD_SLOT_H / 2,
+        WORD_ATLAS_W, WORD_SLOT_H
+      );
+      ctx.globalAlpha = prevAlpha;
     }
 
     function draw() {
       if (!canvas || !ctx) return;
-      var rect = canvas.getBoundingClientRect();
-      var w = rect.width, h = rect.height;
+      if (!viewW || !viewH) resize();
+      var w = viewW, h = viewH;
       if (!w || !h) return;
 
       ctx.clearRect(0, 0, w, h);
       if (!layerNodes[0].length) computeLayout(w, h);
 
       var pal = getPalette();
+      ensureSprites(pal);
 
       if (flowReveal > 0.01) {
         ctx.save();
@@ -700,10 +762,12 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
             var lit = nodeFlash[l2][ni];
             var nr = d === 0 ? n.r : n.r * 0.88;
 
-            ctx.save();
-            if (lit > 0.06 && d <= 1) {
-              ctx.shadowColor = 'rgba(' + pal.acc + ',' + (0.55 * sA) + ')';
-              ctx.shadowBlur = lit * 4.5 * sA;
+            if (lit > 0.06 && d <= 1 && glowSprite) {
+              var gR = nr + 3.2 + lit * 4.5 * sA;
+              var prevA = ctx.globalAlpha;
+              ctx.globalAlpha = prevA * Math.min(1, lit * sA);
+              ctx.drawImage(glowSprite, n.x + ox - gR, n.y + oy - gR, gR * 2, gR * 2);
+              ctx.globalAlpha = prevA;
             }
             ctx.beginPath();
             ctx.arc(n.x + ox, n.y + oy, nr, 0, Math.PI * 2);
@@ -718,7 +782,6 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
               : 'rgba(' + pal.ink + ',' + (0.42 * sA) + ')';
             ctx.lineWidth = (d === 0 ? 1.15 : 0.85) + lit * 0.45 * sA;
             ctx.stroke();
-            ctx.restore();
           }
         }
 
@@ -749,7 +812,7 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
             var oLit = nodeFlash[NUM_LAYERS - 1][oi];
 
             var wordAlpha = (0.36 + oLit * 0.42) * sA * flowReveal;
-            drawBlurredWord(vocabXRight, ny, WORD_BLOCKS[oi], wordAlpha, pal);
+            drawBlurredWord(vocabXRight, ny, oi, wordAlpha);
 
             var barW = sliceBarCurrent[d][oi] * maxBarW;
             if (barW > 0.5) {
@@ -824,6 +887,19 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       rafId = requestAnimationFrame(tick);
     }
 
+    function startLoop() {
+      if (running || !flowActive || document.hidden) return;
+      running = true;
+      lastTime = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function pauseLoop() {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+
     return {
       init: function () {
         canvas = document.getElementById('nnCanvas');
@@ -831,13 +907,17 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
         ctx = canvas.getContext('2d');
         flowActive = false;
         flowReveal = 0;
+        pauseLoop();
         initEdges();
         resetSimulation();
         resize();
-        if (!running) {
-          running = true;
-          lastTime = 0;
-          rafId = requestAnimationFrame(tick);
+        draw();
+        if (!visBound) {
+          visBound = true;
+          document.addEventListener('visibilitychange', function () {
+            if (document.hidden) pauseLoop();
+            else if (flowActive && !finished) startLoop();
+          });
         }
       },
       startFlow: function () {
@@ -849,16 +929,19 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
         sliceWave[0].lastDstSet = null;
         sliceWave[0].activeItems = [];
         spawnTransitionForSlice(0, 0, 0.05);
+        startLoop();
       },
-      resize: resize,
+      resize: function () {
+        resize();
+        if (!running) draw();
+      },
       drawOnce: function () {
         resize();
         draw();
       },
       stop: function () {
-        running = false;
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = 0;
+        flowActive = false;
+        pauseLoop();
       }
     };
   })();
@@ -1148,9 +1231,13 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
   function showCard() {
     var card = document.createElement('div');
     card.id = 'swCard';
-    card.innerHTML = '<div class="a">Welcome back</div>' +
-      '<div class="b">' + (C.loginName || C.identity) + '</div>' +
-      '<div class="c">Session Established · Ctrl+Alt+B 可重播</div>';
+    var cardA = document.createElement('div');
+    cardA.className = 'a'; cardA.textContent = 'Welcome back';
+    var cardB = document.createElement('div');
+    cardB.className = 'b'; cardB.textContent = String(C.loginName || C.identity || '');
+    var cardC = document.createElement('div');
+    cardC.className = 'c'; cardC.textContent = 'Session Established · Ctrl+Alt+B 可重播';
+    card.appendChild(cardA); card.appendChild(cardB); card.appendChild(cardC);
     document.body.appendChild(card);
     requestAnimationFrame(function () { card.classList.add('in'); });
     setTimeout(function () {

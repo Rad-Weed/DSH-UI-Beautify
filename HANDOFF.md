@@ -1,4 +1,4 @@
-# DSH UI Beautify · 维护与交接说明（v1.1.0）
+# DSH UI Beautify · 维护与交接说明（v1.2.0）
 
 > 仓库：`Rad-Weed/DSH-UI-Beautify` ｜ 包名：`dsh-ui-beautify` ｜ 运行时全局：`window.__DSHUI__` ｜ 存储前缀：`__dshui.*`
 

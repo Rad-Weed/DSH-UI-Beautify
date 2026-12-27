@@ -1733,7 +1733,7 @@ test('扩展毛玻璃表面：问答窗口跟主表面同参数，二级面板�
   // （dialog 是 relative + z:1，出不了容器的叠层上下文，抬 dialog 本身没用）
   assert.match(
     css,
-    /body\.__dshui-frost :has\(> \[role="dialog"\]\)\{z-index:2147483005!important;background:radial-gradient\(ellipse at center, rgba\(15,23,42,var\(--dsniang-panel-mask-center,0\.16\)\)/,
+    /body\.__dshui-frost > :has\(> \[role="dialog"\]\)\{z-index:2147483005!important;background:radial-gradient\(ellipse at center, rgba\(15,23,42,var\(--dsniang-panel-mask-center,0\.16\)\)/,
   )
   assert.match(css, /radial-gradient\(ellipse at center, rgba\(15,23,42,var\(--dsniang-panel-mask-center,0\.16\)\) 0%/)
   assert.match(css, /var\(--dsniang-panel-mask-edge,0\.34\)\) 100%\)!important;/)
@@ -3159,9 +3159,18 @@ test('存储迁移（更名兼容）：旧前缀 __dsniang.* 自动复制到 __d
 
 const splashOf = (dom) => dom.document.getElementById('__dshui-splash')
 /** 给开屏 iframe 派发一条「父窗口」消息（桩里直接调 window 的 message 监听）。 */
-function fireSplashMessage(dom, data) {
+function fireSplashMessage(dom, data, opts) {
+  const sp = splashOf(dom)
+  const frame = sp && sp.querySelector('iframe')
+  const cfg = splashCfgOf(dom) || {}
+  const payload = Object.assign({}, data)
+  if (!opts || opts.withToken !== false) {
+    if (cfg.bridgeToken && payload.token === undefined) payload.token = cfg.bridgeToken
+  }
+  const source = opts && 'source' in opts ? opts.source : frame ? frame.contentWindow || null : null
+  const origin = opts && 'origin' in opts ? opts.origin : String((dom.window.location && dom.window.location.origin) || 'http://localhost')
   const listeners = (dom.window._listeners && dom.window._listeners.message) || []
-  for (const handler of listeners.slice()) handler({ data })
+  for (const handler of listeners.slice()) handler({ data: payload, source, origin })
 }
 
 test('开屏动画（0.8.0）：默认挂载同源 iframe，播完自动淡出移除，零残留', async () => {
@@ -3597,7 +3606,7 @@ test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.1.0')
+  assert.equal(st.version, '1.2.0')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
   assert.equal(st.opacity, 0.35)
@@ -4508,6 +4517,223 @@ test('开屏背景与神经网络 V2：覆盖层与壁纸同色、含神经网�
   assert.equal(api.status().restart, undefined, '1.1.0 不应再残留 restart 状态')
   assert.equal(api.restart, undefined, '1.1.0 不应再暴露 __DSHUI__.restart')
   assert.doesNotMatch(api.diagnose(), /重启:/, '诊断文本不应残留重启键状态')
+})
+
+test('开屏安全与无障碍：根节点使用 dialog 语义（无 aria-hidden 冲突），伪造 source/origin/token 消息一律拒绝', async () => {
+  const dom = buildChatDom()
+  dom.window.location.origin = 'http://127.0.0.1:19387'
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  const sp = splashOf(dom)
+  assert.ok(sp)
+  assert.equal(sp.getAttribute('aria-hidden'), null, '开屏根节点不应挂 aria-hidden="true"')
+  assert.equal(sp.getAttribute('role'), 'dialog')
+  assert.equal(sp.getAttribute('aria-modal'), 'true')
+
+  const frame = sp.querySelector('iframe')
+  frame.contentWindow = { __fakeFrame: true }
+
+  // 伪造 source / origin / token 均不得触发结束
+  fireSplashMessage(dom, { __dshuiSplash: 'done' }, { source: { other: true } })
+  assert.equal(api.status().splash.status, 'playing', '非当前 iframe source 消息必须忽略')
+
+  fireSplashMessage(dom, { __dshuiSplash: 'done' }, { origin: 'http://evil.example' })
+  assert.equal(api.status().splash.status, 'playing', '非同源 origin 消息必须忽略')
+
+  fireSplashMessage(dom, { __dshuiSplash: 'done', token: 'wrong-token' })
+  assert.equal(api.status().splash.status, 'playing', 'token 不匹配消息必须忽略')
+
+  // 合法消息正常结束
+  fireSplashMessage(dom, { __dshuiSplash: 'done' })
+  assert.equal(api.status().splash.status, 'done')
+
+  const fs = await import('node:fs')
+  const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
+  assert.match(splashHtml, /ensureSprites\(pal\)/, '开屏 Canvas 应使用离屏图集缓存')
+  assert.match(splashHtml, /startLoop\(\)/, '开屏 Canvas 应只在 flow 激活时启动 rAF 循环')
+  assert.doesNotMatch(splashHtml, /drawBlurredWord[\s\S]{0,120}ctx\.filter\s*=\s*'blur/, 'drawBlurredWord 不应每帧调用 ctx.filter = blur')
+})
+
+test('焦点轮廓类名词界：hRNjzW_itemIcon / hRNjzW_itemLabel 不误匹配，框住整行 hRNjzW_item', async () => {
+  const dom = buildChatDom()
+  runClient(dom)
+  await flush()
+
+  const menu = dom.document.createElement('div')
+  menu.setAttribute('role', 'menu')
+  const row = dom.document.createElement('div')
+  row.className = 'hRNjzW_item'
+  row._rect = { top: 100, left: 100, right: 320, bottom: 136, width: 220, height: 36 }
+  const label = dom.document.createElement('span')
+  label.className = 'hRNjzW_itemLabel'
+  label.textContent = '模型'
+  label._rect = { top: 108, left: 130, right: 168, bottom: 126, width: 38, height: 18 }
+  row.appendChild(label)
+  menu.appendChild(row)
+  dom.body.appendChild(menu)
+
+  dom.document.dispatchEvent({ type: 'pointerdown', target: label, button: 0 })
+
+  const box = dom.document.getElementById('__dshui-focus-ring-box')
+  assert.ok(box, '点击菜单项标签应显示焦点轮廓框')
+  // 外扩 5px：整行宽 220 → 230px，而不是只框住 38px 的 itemLabel
+  assert.equal(box.style.width, '230px', '应框住整行 hRNjzW_item 而非内层 hRNjzW_itemLabel')
+})
+
+test('方案 A 平铺菜单：悬浮下钻菜单行挂载左侧镜像面板，将二级面板平移至侧边，并支持开关与卸载清理', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+
+  assert.equal(api.status().cascadeMenu.enabled, true, '平铺菜单默认开启')
+
+  const surface = dom.document.createElement('div')
+  surface.setAttribute('data-menu-material', 'translucent')
+  surface.setAttribute('role', 'menu')
+  surface._rect = { top: 400, left: 300, right: 540, bottom: 520, width: 240, height: 120 }
+
+  let clickedRow = ''
+  const mkRow = (key, text) => {
+    const b = dom.document.createElement('button')
+    b.type = 'button'
+    b.setAttribute('role', 'menuitem')
+    if (key) b.setAttribute('data-model-menu-pane', key)
+    b.textContent = text
+    const svg = dom.document.createElement('svg')
+    b.appendChild(svg)
+    b.click = () => {
+      clickedRow = text
+      // 模拟 DSH React 卸载一级行、挂载二级页内容
+      surface.childNodes.length = 0
+      const detail = dom.document.createElement('div')
+      detail.setAttribute('role', 'group')
+      detail.textContent = text + '-detail'
+      surface.appendChild(detail)
+    }
+    return b
+  }
+  const row1 = mkRow('', '模型')
+  const row2 = mkRow('agent-team', '智能体团队协作')
+  surface.appendChild(row1)
+  surface.appendChild(row2)
+  dom.body.appendChild(surface)
+
+  // 触发 pointerover 悬浮第一行，等待 110ms 防抖
+  const overListeners = (dom.document._listeners && dom.document._listeners.pointerover) || []
+  for (const fn of overListeners.slice()) fn({ target: row1, pointerType: 'mouse' })
+  dom.advance(140)
+
+  const mirror = dom.document.getElementById('__dshui-cascade-mirror')
+  assert.ok(mirror, '悬浮下钻行后应挂载左侧镜像一级面板')
+  assert.equal(clickedRow, '模型', '应触发真实点击打开二级页')
+  assert.equal(surface.getAttribute('data-dshui-cascade-side'), '1', '真实二级面板应被定位到侧边')
+  assert.equal(api.status().cascadeMenu.active, true)
+
+  // 关闭开关后应立刻清理镜像与侧边定位样式
+  api.setCascadeMenu(false)
+  assert.equal(dom.document.getElementById('__dshui-cascade-mirror'), null, '关闭平铺菜单应移除镜像面板')
+  assert.equal(surface.getAttribute('data-dshui-cascade-side'), null, '应还原真实面板内联定位')
+  assert.equal(api.status().cascadeMenu.enabled, false)
+
+  // 非模型菜单（如权限选择菜单：带前置图标 svg + 勾选）绝不得误触发平铺
+  api.setCascadeMenu(true)
+  const permMenu = dom.document.createElement('div')
+  permMenu.setAttribute('data-menu-material', 'translucent')
+  permMenu.setAttribute('role', 'menu')
+  permMenu._rect = { top: 400, left: 100, right: 280, bottom: 540, width: 180, height: 140 }
+  let permClicked = false
+  for (const labelText of ['仅可查看', '工作区内修改', '完全权限', '自动审查']) {
+    const pb = dom.document.createElement('button')
+    pb.type = 'button'
+    pb.setAttribute('role', 'menuitem')
+    const icon = dom.document.createElement('svg')
+    const span = dom.document.createElement('span')
+    span.textContent = labelText
+    pb.appendChild(icon)
+    pb.appendChild(span)
+    pb.click = () => { permClicked = true }
+    permMenu.appendChild(pb)
+  }
+  dom.body.appendChild(permMenu)
+  const over2 = (dom.document._listeners && dom.document._listeners.pointerover) || []
+  for (const fn of over2.slice()) fn({ target: permMenu.childNodes[0], pointerType: 'mouse' })
+  dom.advance(160)
+  assert.equal(permClicked, false, '悬浮权限菜单绝不得误触发点击')
+  assert.equal(dom.document.getElementById('__dshui-cascade-mirror'), null, '非模型菜单不得挂载平铺镜像')
+})
+
+test('控制面板：点击面板外部自动关闭，点击面板内部不关闭', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+
+  const box = api.switcher()
+  assert.ok(box, '面板应已打开')
+  // 点面板内部：保持打开
+  dom.document.dispatchEvent({ type: 'pointerdown', target: box })
+  assert.ok(dom.document.getElementById('__dshui-switcher'), '点击面板内部不应关闭')
+  // 点页面其它元素：自动关闭
+  dom.document.dispatchEvent({ type: 'pointerdown', target: dom.textarea })
+  assert.equal(dom.document.getElementById('__dshui-switcher'), null, '点击面板外部应自动关闭')
+})
+
+test('级联菜单焦点轮廓命中目标归一：镜像内子元素归一到整行，菜单容器自身 role=menu/group 不出框', async () => {
+  const dom = buildChatDom()
+  runClient(dom)
+  await flush()
+
+  // 1) 镜像面板内点击子节点应归一到整行 [data-cascade-row]，点击镜像空白处不出框
+  const mirror = dom.document.createElement('div')
+  mirror.id = '__dshui-cascade-mirror'
+  mirror.setAttribute('role', 'menu')
+  mirror._rect = { left: 300, top: 400, right: 540, bottom: 520, width: 240, height: 120 }
+  const mRow = dom.document.createElement('button')
+  mRow.type = 'button'
+  mRow.setAttribute('role', 'menuitem')
+  mRow.setAttribute('data-cascade-row', '0')
+  mRow._rect = { left: 304, top: 404, right: 536, bottom: 440, width: 232, height: 36 }
+  const mText = dom.document.createElement('span')
+  mText.textContent = '模型'
+  mText._rect = { left: 316, top: 412, right: 348, bottom: 430, width: 32, height: 18 }
+  mRow.appendChild(mText)
+  mirror.appendChild(mRow)
+  dom.body.appendChild(mirror)
+
+  dom.document.dispatchEvent({ type: 'pointerdown', target: mText, button: 0 })
+  const box = dom.document.getElementById('__dshui-focus-ring-box')
+  assert.ok(box)
+  assert.equal(box.style.width, '242px', '点击镜像内文字应归一到整行（232+10=242px），而非文字或整个面板')
+
+  // 点击镜像空白区域：收起焦点框，不框整个容器
+  dom.document.dispatchEvent({ type: 'pointerdown', target: mirror, button: 0 })
+  dom.advance(250)
+  assert.equal(box.style.display, 'none', '点击镜像空白区域不应框住整个镜像面板')
+
+  // 2) 真实侧边二级菜单容器（[data-menu-material][role="group"][tabindex="-1"]）中的纯说明文字不得框住整个面板
+  const sideMenu = dom.document.createElement('div')
+  sideMenu.setAttribute('data-menu-material', 'translucent')
+  sideMenu.setAttribute('data-dshui-cascade-side', '1')
+  sideMenu.setAttribute('role', 'group')
+  sideMenu.setAttribute('tabindex', '-1')
+  sideMenu._rect = { left: 546, top: 400, right: 786, bottom: 540, width: 240, height: 140 }
+  const desc = dom.document.createElement('p')
+  desc.textContent = '通过共享任务板协调多个智能体'
+  desc._rect = { left: 560, top: 450, right: 770, bottom: 510, width: 210, height: 60 }
+  sideMenu.appendChild(desc)
+  dom.body.appendChild(sideMenu)
+
+  dom.document.dispatchEvent({ type: 'pointerdown', target: desc, button: 0 })
+  assert.equal(box.style.display, 'none', '点击侧边菜单说明文字不得把焦点轮廓框到整个 MenuSurface 容器')
+
+  // 3) 级联菜单内部合成点击（isTrusted: false）绝不得触发焦点轮廓错位框到右侧菜单行
+  const effortItem = dom.document.createElement('button')
+  effortItem.type = 'button'
+  effortItem.setAttribute('role', 'menuitemradio')
+  effortItem.textContent = 'High'
+  effortItem._rect = { left: 550, top: 440, right: 780, bottom: 476, width: 230, height: 36 }
+  sideMenu.appendChild(effortItem)
+  dom.document.dispatchEvent({ type: 'click', target: effortItem, button: 0, isTrusted: false })
+  assert.equal(box.style.display, 'none', '合成 click（isTrusted:false）不得在侧边菜单上误出焦点轮廓框')
 })
 
 

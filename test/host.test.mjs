@@ -161,7 +161,7 @@ function callRoute(webServer, routePath, options) {
     },
   }
   const result = route.handler(
-    { method: opts.method || 'GET', url: opts.url || routePath, headers },
+    { method: opts.method || 'GET', url: opts.url || routePath, headers, body: opts.body },
     response,
   )
   return Promise.resolve(result).then(() => response)
@@ -211,7 +211,9 @@ test('布局诊断通道：history 每份上报都带动效帧探针摘要（0.7
     motion: { fps: 63, frameMsP95: 16, animating: false, dropped: 1, longFrames: 0 },
   }
   await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
-    url: `${ROUTE_PREFIX}/diag?data=${encodeURIComponent(JSON.stringify(payload))}`,
+    method: 'POST',
+    headers: { 'x-dshui-action': 'diag' },
+    body: JSON.stringify(payload),
   })
   const read = JSON.parse((await callRoute(webServer, `${ROUTE_PREFIX}/diag.json`)).body)
   assert.equal(read.history.length, 1)
@@ -219,14 +221,16 @@ test('布局诊断通道：history 每份上报都带动效帧探针摘要（0.7
 
   // 没有 motion 字段的旧版上报：motion = null，不崩
   await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
-    url: `${ROUTE_PREFIX}/diag?data=${encodeURIComponent(JSON.stringify({ win: 'window-b', mode: 'off' }))}`,
+    method: 'POST',
+    headers: { 'x-dshui-action': 'diag' },
+    body: JSON.stringify({ win: 'window-b', mode: 'off' }),
   })
   const again = JSON.parse((await callRoute(webServer, `${ROUTE_PREFIX}/diag.json`)).body)
   assert.equal(again.history.length, 2)
   assert.equal(again.history[0].motion, null, '旧版上报没有 motion → null')
 })
 
-test('布局诊断通道：前端上报 /diag，任何方都能从 /diag.json 读回', async () => {
+test('布局诊断通道：POST /diag 鉴权与大小限制，/diag.json 读回', async () => {
   const { webServer } = boot()
 
   // 一开始没有上报
@@ -234,29 +238,43 @@ test('布局诊断通道：前端上报 /diag，任何方都能从 /diag.json �
   assert.equal(empty.ok, true)
   assert.equal(empty.report, null)
 
+  // GET 写接口应被拒（405）
+  const wrongMethod = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, { method: 'GET' })
+  assert.equal(wrongMethod.statusCode, 405)
+
+  // 缺动作头应被拒（403）
+  const noAction = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, { method: 'POST', body: '{}' })
+  assert.equal(noAction.statusCode, 403)
+
   // 前端上报（模拟 client 的 reportLayout）
   const payload = { mode: 'multiply', card: { className: '_card_x', rect: { width: 900 } } }
   const posted = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
-    url: `${ROUTE_PREFIX}/diag?data=${encodeURIComponent(JSON.stringify(payload))}`,
+    method: 'POST',
+    headers: { 'x-dshui-action': 'diag' },
+    body: JSON.stringify(payload),
   })
-  assert.equal(posted.statusCode, 204, '上报纸响应 204，不返回正文')
+  assert.equal(posted.statusCode, 204, '上报响应 204，不返回正文')
 
   const read = JSON.parse((await callRoute(webServer, `${ROUTE_PREFIX}/diag.json`)).body)
   assert.deepEqual(read.report, payload, '应能读回刚上报的内容')
 
   // 坏数据不能把宿主搞崩，也不能污染已有报告
   const bad = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
-    url: `${ROUTE_PREFIX}/diag?data=${encodeURIComponent('{not json')}`,
+    method: 'POST',
+    headers: { 'x-dshui-action': 'diag' },
+    body: '{not json',
   })
   assert.equal(bad.statusCode, 204)
   const still = JSON.parse((await callRoute(webServer, `${ROUTE_PREFIX}/diag.json`)).body)
   assert.deepEqual(still.report, payload, '坏数据应被忽略，保留上一次有效报告')
 
-  // 超大上报直接忽略（防止被当成数据下水道）
+  // 超大上报直接返回 413
   const huge = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
-    url: `${ROUTE_PREFIX}/diag?data=${'x'.repeat(21000)}`,
+    method: 'POST',
+    headers: { 'x-dshui-action': 'diag' },
+    body: 'x'.repeat(33000),
   })
-  assert.equal(huge.statusCode, 204)
+  assert.equal(huge.statusCode, 413)
 })
 
 test('apply(): 桌面壳注入行（webserver/index-inject）注册且去重', () => {
@@ -661,9 +679,9 @@ test('路由 /client.js：出浏览器可执行的脚本', async () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'client.js' }), '脚本必须语法合法')
 })
 
-test('v1.1.0 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
+test('v1.2.0 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'))
-  assert.equal(PLUGIN_VERSION, '1.1.0')
+  assert.equal(PLUGIN_VERSION, '1.2.0')
   assert.equal(pkg.version, PLUGIN_VERSION)
   const indexSrc = fs.readFileSync(path.join(PACKAGE_ROOT, 'lib', 'index.js'), 'utf8')
   assert.doesNotMatch(indexSrc, /child_process|app\.asar|powershell|D:\\\\DSH/i, 'Host 不应残留重启/壳补丁/子进程或本机安装路径')
@@ -773,8 +791,32 @@ test('audit: background ETag changes when same-length content changes', async ()
   fs.rmSync(scratch.home, { recursive: true, force: true })
 })
 
-test('injectSplashBridge：支持 unhandledrejection 上报与 window.name cfg 兜底', () => {
+test('injectSplashBridge：支持 unhandledrejection 上报、window.name cfg 兜底、parentOrigin 与 bridgeToken 校验', () => {
   const out = injectSplashBridge('<!doctype html><html><head></head><body></body></html>')
   assert.ok(out.includes('unhandledrejection'), '桥接脚本应捕获异步拒绝并上报 error')
   assert.ok(out.includes('__dshui_cfg='), '桥接脚本应支持从 window.name 读取 cfg（srcdoc 回退场景）')
+  assert.ok(out.includes('parentOrigin'), '桥接脚本应优先向同源 parentOrigin 发消息')
+  assert.ok(out.includes('bridgeToken'), '桥接脚本应携带 bridgeToken')
+})
+
+test('audit: selfRejection rejects cross-port or mismatched loopback Origin', () => {
+  assert.equal(selfRejection({ headers: { host: '127.0.0.1:19387', origin: 'http://127.0.0.1:19387' } }), null)
+  assert.equal(selfRejection({ headers: { host: '127.0.0.1:19387', origin: 'http://127.0.0.1:9999' } }), 403, '不同端口回环 Origin 应拒')
+  assert.equal(selfRejection({ headers: { host: '127.0.0.1:19387', origin: 'http://localhost:19387' } }), 403, '不同主机回环 Origin 应拒')
+})
+
+test('audit: zero-byte desktop image falls back to bundled WebP', async () => {
+  const scratch = scratchDesktop('zero-byte')
+  const desktopFile = path.join(scratch.desktop, DESKTOP_IMAGE_NAME)
+  fs.writeFileSync(desktopFile, Buffer.alloc(0))
+  const resolved = resolveImageSource(scratch.home)
+  assert.equal(resolved.source, 'bundled', '0 字节桌面图应回落包内图')
+  assert.ok(resolved.bytes.length > 1000)
+  const byPath = resolveBackgroundBytes(desktopFile)
+  assert.equal(byPath.source, 'bundled', 'resolveBackgroundBytes 对 0 字节文件也应回落包内图')
+  const { webServer } = boot({ home: scratch.home })
+  const resp = await callRoute(webServer, `${ROUTE_PREFIX}/bg.png`)
+  assert.equal(resp.statusCode, 200)
+  assert.equal(resp.headers['X-Dsniang-Source'], 'bundled')
+  fs.rmSync(scratch.home, { recursive: true, force: true })
 })
