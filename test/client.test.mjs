@@ -3790,6 +3790,88 @@ test('1.0.0-preview：从关闭切回静态模式后方块光标与思维链监�
   assert.equal(caret.style.display, 'block', '聚焦输入框时方块光标必须立刻显示')
 })
 
+test('1.2.1 回归：Settings 叠层显式规则同时覆盖旧/新哈希，并在纹理模式无毛玻璃时抬层', async () => {
+  const dom = buildChatDom()
+  runClient(dom)
+  await flush()
+  const css = styleTagOf(dom).textContent
+  for (const hash of ['AnXs9G', 'VOzbGW']) {
+    assert.ok(
+      css.includes(`body.__dshui-frost .${hash}_overlay{z-index:2147483005!important;`),
+      `${hash}_overlay 必须显式抬到毛玻璃遮罩层`,
+    )
+    assert.ok(
+      css.includes(`body.__dshui-frost .${hash}_overlay > .${hash}_mask{background:transparent!important;z-index:0!important;}`),
+      `${hash}_mask 必须透明置底，不能盖住 panel`,
+    )
+    assert.ok(
+      css.includes(`body.__dshui-frost .${hash}_overlay > .${hash}_panel{z-index:1!important;isolation:isolate;}`),
+      `${hash}_panel 必须固定在 overlay 内的 z-index:1`,
+    )
+    assert.ok(
+      css.includes(`body.__dshui-texture .${hash}_overlay{z-index:2147483005!important;}`),
+      `关闭毛玻璃的纹理模式下 ${hash}_overlay 仍须抬到 multiply 壁纸之上`,
+    )
+    assert.ok(
+      css.includes(`body.__dshui-texture .${hash}_overlay > .${hash}_panel{z-index:2147483010!important;}`),
+      `关闭毛玻璃的纹理模式下 ${hash}_panel 仍须保持在遮罩之上`,
+    )
+    assert.ok(
+      css.includes(`body.__dshui-texture .${hash}_overlay > .${hash}_mask{background:transparent!important;z-index:0!important;}`),
+      `关闭毛玻璃的纹理模式下 ${hash}_mask 仍须透明置底`,
+    )
+  }
+})
+
+test('1.2.1 回归：从关闭切回静态后，思维链观察器与 viewport 监听必须恢复', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { mode: 'multiply' })
+  await flush()
+  // 启动 2 秒后 aiReplayArmed 才打开，之后新增的思维链行才会播入场动画。
+  dom.advance(2100)
+  await flush()
+  const resizeCount = (list) => ((dom.window._listeners && dom.window._listeners[list]) || []).length
+  const resizeBefore = resizeCount('resize')
+  assert.ok(resizeBefore >= 1, '启用时 viewport 必须注册 resize 监听')
+
+  api.setMode('off')
+  dom.advance(600)
+  await flush()
+  assert.ok(resizeCount('resize') < resizeBefore, '关闭后 viewport resize 监听必须解绑')
+
+  // 假 DOM 的选择器桩只识别复合选择器里的首个属性；同时带两个属性让桩能把行当成
+  // AI_STEP_SELECTORS 的命中项。真实浏览器里这两个属性通常由外层容器与行分别承担。
+  const makeRow = (text) => {
+    const row = dom.document.createElement('div')
+    row.setAttribute('data-step-process', '')
+    row.setAttribute('data-variant', 'think')
+    row.textContent = text
+    return row
+  }
+
+  // 在关闭期间挂载的历史思维链行：重新启用时只能登记，不能补播动画。
+  const historyRow = makeRow('关闭期间已有的历史思维链')
+  const historyWrap = dom.document.createElement('div')
+  historyWrap.appendChild(historyRow)
+  dom.body.appendChild(historyWrap)
+  dom.flushMutations()
+  assert.equal(historyRow.classList.contains('__dshui-ai-fresh'), false, '关闭期间不得播放入场动画')
+
+  api.setMode('multiply')
+  await flush()
+  assert.ok(resizeCount('resize') >= 1, '重新启用后必须重新注册 resize 监听')
+  assert.equal(historyRow.classList.contains('__dshui-ai-fresh'), false, '重新启用时已有历史行不得补播')
+
+  const liveRow = makeRow('重新启用后新出现的思维链行')
+  const liveWrap = dom.document.createElement('div')
+  liveWrap.appendChild(liveRow)
+  dom.body.appendChild(liveWrap)
+  dom.flushMutations()
+  dom.advance(20)
+  await flush()
+  assert.equal(liveRow.classList.contains('__dshui-ai-fresh'), true, '重新启用后新增思维链行必须恢复入场动画')
+})
+
 test('1.0.0-preview：控制面板分区与毛玻璃视效同步（胶囊与面板）', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom, { mode: 'backdrop' })
@@ -4731,8 +4813,5 @@ test('级联菜单焦点轮廓命中目标归一：镜像内子元素归一到�
   dom.document.dispatchEvent({ type: 'click', target: effortItem, button: 0, isTrusted: false })
   assert.equal(box.style.display, 'none', '合成 click（isTrusted:false）不得在侧边菜单上误出焦点轮廓框')
 })
-
-
-
 
 

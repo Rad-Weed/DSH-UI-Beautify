@@ -4,14 +4,14 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 
 ## [1.2.1] - 2026-12-30
 
-### Synced & Fixed（DSH 0.4.0-rc.2 兼容、审查合入与收尾）
+### Fixed & Compatibility（DSH 0.4.0-rc.2 兼容与收尾）
 - **DSH `0.4.0-rc.2` 兼容补全**：补齐 10 对新 CSS Modules 哈希映射（含 `DropOverlay` 的 `mwbuSa_ -> BInVoG_`），并在纹理模式关闭毛玻璃时把 DSH 模态弹窗抬升到 `multiply` 壁纸之上。
 - **开屏与 URL 边界修复**：`#dshui-off` 优先级高于 `?splash=1`；URL 含 `#hash` 时正确截断 query；非法 `?mode=` 不再误切 `modeGroup`；开屏中途切到 `off` 后播完不再弹出欢迎卡片；`lowMemory` 恢复时同步清理 `mutationStorm`。
 - **移除控制面板死开关「音效：开/关」**：神经网 V2 开屏页无音频引擎，从控制面板移除无效的音效按钮并移除诊断文案中的「音效开」。
 - **开屏渲染与重播加固（`assets/splash.html`）**：`NN.resize()` 在画布像素尺寸与 DPR 未变且已初始化时不重设 backing store，消除同尺寸触发的 1 帧闪烁；引入 `runGen` 代际令牌与 `schedule()` 统一计时器管理，消除快速连点重播时 `finish()`/`showCard()`/`scrambleLine()`/`countTo()` 的竞态串场。
 - **Host 边界与性能加固（`lib/index.js`）**：`selfRejection()` 拒绝畸形 Host、跨协议 Origin 与 `Origin: null`（兼容 `X-Forwarded-Proto`）；`/status.json` 改用 `resolveImageMeta()` 避免读盘；`/bg.png` 放宽同 stat 缓存命中；`readPostBody()` 兼容预解析对象 `req.body` 并监听 `aborted`/`close` 防止断流挂起；`injectSplashBridge()` 改用 `/<head\b[^>]*>/i` 大小写无关匹配。
 - **零依赖便携安装脚本**：内置 `install-dsh-ui-beautify.ps1` / `.cmd`（绕过 DSH 内置 `pnpm` 缺失问题），支持 `DSH_HOME`、`package.json.lock` 互斥锁、备份后原子写 `package.json` 及 `-DryRun` / `-Uninstall`。
-- **测试基线**：Host `37/37` · Client `127/127`（共 `164/164` 全部通过）。详见 [CODE-REVIEW-2026-12-30.md](CODE-REVIEW-2026-12-30.md)。
+- **测试基线**：Host `37/37` · Client `129/129`（共 `166/166` 全部通过）。
 
 ---
 
@@ -45,7 +45,7 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 
 ### Cleanup & Security Audit
 - **彻底移除重启键/桌面壳补丁遗留代码**：删除 `lib/index.js` 中未使用的 `child_process`、`randomBytes`、`original-fs`/`withRawAsarFs`、`resolveShellPatchAsarPath`、`detectShellPatchInAsar`、`armRestartInstaller`、`/restart-status.json`、`/restart-enable` 与本机安装路径硬编码；删除 `lib/client.js` 中约 630 行不可达重启键代码与 `restart` 诊断/接口残留，同时修正 `measureTitlebarHeight()` 引用。
-- **脱敏与文档重写**：清除开屏预设及仓库文档中的本机路径与测试占位名，重写 `README.md`、`CHANGELOG.md` 与 `CODE-REVIEW-2026-12-25.md`，更新 `package.json` 描述与版本号至 `1.1.0`。
+- **脱敏与文档重写**：清除开屏预设及仓库文档中的本机路径与测试占位名，重写 `README.md` 与 `CHANGELOG.md`，更新 `package.json` 描述与版本号至 `1.1.0`。
 - **测试基线**：Host `32/32` · Client `122/122`（共 `154/154` 全部通过）。
 
 ---

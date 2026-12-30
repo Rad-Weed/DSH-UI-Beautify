@@ -117,15 +117,13 @@ dsh-ui-beautify/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
 │   ├── host.test.mjs            # Host 侧单元测试（37 项）
-│   ├── client.test.mjs          # Client 侧单元测试（127 项）
+│   ├── client.test.mjs          # Client 侧单元测试（129 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
 ├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
 ├── cordis.patch.yml             # Cordis bundle 挂载声明
 ├── package.json
 ├── CHANGELOG.md                 # 完整版本变更记录
-├── CODE-REVIEW-2026-12-25.md    # v1.1.0 安全清洗与架构审查记录
-├── CODE-REVIEW-2026-12-30.md    # v1.2.1 rc.2 审查合入与排除说明
 └── README.md
 ```
 
@@ -148,7 +146,7 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 37/37 · client 127/127**（总计 `164/164` 全部通过）。
+当前测试基线：**host 37/37 · client 129/129**（总计 `166/166` 全部通过）。
 
 ---
 
@@ -180,10 +178,9 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 <details>
 <summary><b>English Summary</b></summary>
 
-**DSH UI Beautify (`v1.2.0`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a Sprite-Atlas-accelerated Neural Network V2 startup splash with hollow-outlined & inward-shadowed typography, a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
+**DSH UI Beautify (`v1.2.1`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a Sprite-Atlas-accelerated Neural Network V2 startup splash with hollow-outlined & inward-shadowed typography, a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `161` tests (`34` host + `127` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `166` tests (`37` host + `129` client). MIT License.
 
 </details>
-
