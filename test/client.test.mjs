@@ -3202,27 +3202,22 @@ const splashCfgOf = (dom) => {
   return m ? JSON.parse(decodeURIComponent(m[1])) : null
 }
 
-test('开屏动画音效（0.8.0）：默认开、配置传给开屏页、面板可关可持久化', async () => {
+test('开屏动画面板与配置：已移除无音频的死音效开关，保留 titleMode 随机切换', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom, { splash: true })
   await flush()
-  assert.equal(api.status().splash.sound, true, '音效默认开')
-  assert.equal(splashCfgOf(dom).sound, true, '配置里应带 sound:true')
   assert.ok(
     ['fit', 'scramble'].indexOf(splashCfgOf(dom).titleMode) !== -1,
     '每次播放应随机选 fit / scramble',
   )
-  assert.match(api.diagnose(), /音效开/)
-  // 关掉 → 持久化 → 重播时新配置生效
-  assert.equal(api.splash.setSound(false), false)
-  const saved = JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1'))
-  assert.equal(saved.sound, false, '音效开关要持久化')
+  assert.doesNotMatch(api.diagnose(), /音效开/, '神经网 V2 无音频引擎，诊断文案不应误报音效开')
+  // 打开面板确认已移除死开关 [data-splash-sound-toggle]
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
   dom.advance(600)
-  api.splash.replay()
-  assert.equal(splashCfgOf(dom).sound, false, '重播时按新开关传配置')
-  api.splash.setSound(true)
-  assert.equal(api.status().splash.sound, true)
+  pillOf(dom).dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} })
+  const panel = dom.document.getElementById('__dshui-switcher')
+  assert.ok(panel, '点击胶囊后应打开控制面板')
+  assert.equal(panel.querySelector('[data-splash-sound-toggle]'), null, '控制面板不应渲染已废弃的音效开关')
 })
 
 test('开屏动画：设置里关闭 / ?splash=0 / 减弱动态 都不播放', async () => {
@@ -3378,7 +3373,8 @@ test('开屏期间：胶囊与面板整个藏起来，播完恢复（不再盖�
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
   dom.advance(SPLASH_FADE_MS_FOR_TEST + 80)
   assert.notEqual(pillOf(dom).style.getPropertyValue('display'), 'none', '播完应恢复显示')
-  assert.equal(api.status().splash.welcomeShown, true)
+  // 开屏期间用户已切到 off：卸载后不应再长出欢迎卡片。
+  assert.equal(api.status().splash.welcomeShown, false)
 })
 
 test('点背景淡出后立刻点胶囊：取消淡出并正常打开面板（不卡死、不打架）', async () => {
@@ -3606,7 +3602,7 @@ test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.2.0')
+  assert.equal(st.version, '1.2.1')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
   assert.equal(st.opacity, 0.35)

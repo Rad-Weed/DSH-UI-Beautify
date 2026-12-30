@@ -2,7 +2,7 @@
 
 为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、神经网络开屏动画与全局视觉增强的**纯 Cordis 插件**。
 
-- **当前版本**：`v1.2.0`
+- **当前版本**：`v1.2.1`
 - **包名 / 标识**：`dsh-ui-beautify` · 路由前缀 `/dsh-ui-beautify/*` · 全局调试对象 `window.__DSHUI__` · 存储键 `__dshui.*`
 - **设计边界**：零侵入页面布局、不修改 `app.asar`、不启动子进程或后台常驻服务、无任何网络请求与遥测。
 
@@ -28,12 +28,12 @@
 ## 安装与使用
 
 ### 环境要求
-- Windows 10 / 11 + DeepSeek Harness 桌面端（已实测适配 `@deepseek-ai/dsh@0.3.0-rc.2` ~ `rc.5`，并兼容 `0.4.0-rc.1` 新 CSS Modules 哈希）
+- Windows 10 / 11 + DeepSeek Harness 桌面端（已实测适配 `@deepseek-ai/dsh@0.3.0-rc.2` ~ `rc.5`，并全面兼容 `0.4.0-rc.1` / `rc.2` 新 CSS Modules 哈希）
 - Node.js `>= 18`（Cordis 运行时由 DSH 宿主自带）
 
 ### 安装步骤
-1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.0.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
-2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.0`）。
+1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.1.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
+2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.1`）。
 3. **完全重启 DSH 客户端** 一次以生效（桌面壳注入行在启动时收集）。
 
 > 若安装过程遇到 pnpm 报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 等 lockfile 校验错误，请将 npm registry 指向官方源 `https://registry.npmjs.org/` 后重试。
@@ -45,7 +45,7 @@
 powershell -ExecutionPolicy Bypass -File .\install-dsh-ui-beautify.ps1
 ```
 
-或双击 `install-dsh-ui-beautify.cmd`。脚本会备份 profile `package.json`，以 junction 接入 `node_modules\dsh-ui-beautify` 并加入 `dsh.profile.bundles`；退出并重开 DSH 即可。卸载可使用 `-Uninstall`。
+或双击 `install-dsh-ui-beautify.cmd`。脚本支持 `DSH_HOME` 环境变量，获取 `package.json.lock` 锁并备份后原子更新 profile `package.json`，以 junction 接入 `node_modules\dsh-ui-beautify` 并加入 `dsh.profile.bundles`；退出并重开 DSH 即可。预览可用 `-DryRun`，卸载可用 `-Uninstall`。
 
 ### 控制面板与快捷键
 - **左上角胶囊**：点击展开/收起「模式与壁纸」「开屏与系统」「毛玻璃与对话视效」三区控制面板，支持拖动定位及**点击面板外部自动关闭（Light Dismiss）**。
@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\install-dsh-ui-beautify.ps1
 | `setFrostEnabled(v)` / `setFrostBlur(px)` / `setFrostAlpha(v)` | 开关毛玻璃 / 模糊半径（`0~30`） / 白层浓度（`0.02~0.85`） |
 | `setBubbleFx(v)` / `setAiReplyFx(v)` / `setCaretBlur(px)` | 开关气泡视觉 / AI 思考视效 / 光标光晕（`0~16`） |
 | `setFocusRing(v)` / `setCascadeMenu(v)` / `setMotion(v)` | 开关点击与焦点轮廓 / 模型级联菜单 / 全局动效 |
-| `splash.replay()` / `skip()` / `setEnabled(v)` / `setSound(v)` | 重播 / 跳过 / 开关开屏 / 开关音效 |
+| `splash.replay()` / `skip()` / `setEnabled(v)` | 重播 / 跳过 / 开关开屏动画 |
 | `switcher()` / `diag()` / `restoreDefaults()` / `uninstall()` | 切换器 / 诊断面板 / 恢复出厂默认 / 完整卸载并还原 DOM |
 
 ### 诊断路由
@@ -116,13 +116,16 @@ dsh-ui-beautify/
 ├── scripts/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
-│   ├── host.test.mjs            # Host 侧单元测试（34 项）
+│   ├── host.test.mjs            # Host 侧单元测试（37 项）
 │   ├── client.test.mjs          # Client 侧单元测试（127 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
+├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
+├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
 ├── cordis.patch.yml             # Cordis bundle 挂载声明
 ├── package.json
 ├── CHANGELOG.md                 # 完整版本变更记录
-├── CODE-REVIEW-2026-12-25.md    # 安全清洗与架构审查记录
+├── CODE-REVIEW-2026-12-25.md    # v1.1.0 安全清洗与架构审查记录
+├── CODE-REVIEW-2026-12-30.md    # v1.2.1 rc.2 审查合入与排除说明
 └── README.md
 ```
 
@@ -145,12 +148,16 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 34/34 · client 127/127**（总计 `161/161` 全部通过）。
+当前测试基线：**host 37/37 · client 127/127**（总计 `164/164` 全部通过）。
 
 ---
 
 ## 版本摘要（完整记录见 [CHANGELOG.md](CHANGELOG.md)）
 
+- **v1.2.1（2026-12-30）**：
+  - **DSH `0.4.0-rc.2` 全面兼容**：补齐 10 对新 CSS Modules 哈希映射，修复纹理模式关闭毛玻璃时模态弹窗被壁纸压暗的问题。
+  - **开屏与面板收尾修复**：移除神经网 V2 无音频引擎对应的死「音效：开/关」按钮；修复开屏 Canvas 同尺寸 `NN.resize()` 闪 1 帧与快速连点重播的 timer/rAF 竞态串场；修正 `#dshui-off`、URL `#hash` 与开屏中途切 `off` 边界。
+  - **Host 边界与便携安装加固**：`selfRejection()` 拒绝畸形 Host/跨协议 Origin/`Origin: null`，`/status.json` 零读盘，`/bg.png` 放宽同 stat 命中，`readPostBody()` 支持预解析对象与断流 `aborted`/`close`，`injectSplashBridge()` 正则匹配 `<head>`；内置零依赖便携安装脚本（支持 `DSH_HOME`、`package.json.lock` 与原子写）。
 - **v1.2.0（2026-12-27）**：
   - **模型级联菜单（Cascading Menu）与面板 Light Dismiss**：为模型选择菜单（模型 / 推理等级 / 智能体团队协作）提供左右平铺悬停侧展子菜单（严格白名单防误触普通菜单），控制面板新增「级联菜单」开关及点击外部自动关闭。
   - **开屏 Canvas 离屏图集提速**：将每帧 ~95 次 `ctx.filter = blur()` 与 `shadowBlur` 预渲染为单张离屏 Sprite Atlas 与光晕精灵，缓存画布尺寸并改为 `startFlow()` 按需启动 rAF，软件光栅实测耗时从 ~8.4s 降至 ~4.0s。

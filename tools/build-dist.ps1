@@ -27,7 +27,8 @@ New-Item -ItemType Directory -Force $distDir | Out-Null
 $out = Join-Path $distDir "$plugin-$version.zip"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $entries = @(
-  'package.json', 'cordis.patch.yml', 'README.md', 'CHANGELOG.md', 'CODE-REVIEW-2026-12-25.md', 'LICENSE',
+  'package.json', 'cordis.patch.yml', 'README.md', 'CHANGELOG.md', 'CODE-REVIEW-2026-12-25.md', 'CODE-REVIEW-2026-12-30.md', 'LICENSE',
+  'install-dsh-ui-beautify.ps1', 'install-dsh-ui-beautify.cmd',
   'lib/client.js', 'lib/index.js',
   'assets/deepseek-4k.webp', 'assets/deepseek-4k-1080.webp', 'assets/deepseek-4k-1440.webp',
   'assets/deepseek-bw-nowater.webp', 'assets/deepseek-bw-nowater-1080.webp', 'assets/deepseek-bw-nowater-1440.webp',

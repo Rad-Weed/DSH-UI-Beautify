@@ -679,9 +679,9 @@ test('路由 /client.js：出浏览器可执行的脚本', async () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'client.js' }), '脚本必须语法合法')
 })
 
-test('v1.2.0 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
+test('v1.2.1 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'))
-  assert.equal(PLUGIN_VERSION, '1.2.0')
+  assert.equal(PLUGIN_VERSION, '1.2.1')
   assert.equal(pkg.version, PLUGIN_VERSION)
   const indexSrc = fs.readFileSync(path.join(PACKAGE_ROOT, 'lib', 'index.js'), 'utf8')
   assert.doesNotMatch(indexSrc, /child_process|app\.asar|powershell|D:\\\\DSH/i, 'Host 不应残留重启/壳补丁/子进程或本机安装路径')
@@ -819,4 +819,60 @@ test('audit: zero-byte desktop image falls back to bundled WebP', async () => {
   assert.equal(resp.statusCode, 200)
   assert.equal(resp.headers['X-Dsniang-Source'], 'bundled')
   fs.rmSync(scratch.home, { recursive: true, force: true })
+})
+
+
+test('rc2 audit: selfRejection rejects cross-protocol, malformed origin and malformed host', () => {
+  for (const [name, headers] of [
+    ['https cross protocol', { host: '127.0.0.1:19387', origin: 'https://127.0.0.1:19387' }],
+    ['ftp cross protocol', { host: '127.0.0.1:19387', origin: 'ftp://127.0.0.1:19387' }],
+    ['origin path', { host: '127.0.0.1:19387', origin: 'http://127.0.0.1:19387/evil' }],
+    ['origin userinfo', { host: '127.0.0.1:19387', origin: 'http://evil@127.0.0.1:19387' }],
+    ['host userinfo', { host: 'evil.com@127.0.0.1:19387' }],
+    ['host fragment', { host: '127.0.0.1:19387#x' }],
+  ]) assert.equal(selfRejection({ headers }), 403, name)
+  assert.equal(selfRejection({ headers: { host: '127.0.0.1:19387', origin: 'http://127.0.0.1:19387' } }), null)
+})
+
+test('rc2 audit: injectSplashBridge matches uppercase or attributed <HEAD ...>', () => {
+  const out = injectSplashBridge('<!doctype html><html><HEAD lang="zh"><title>x</title></HEAD><body></body></html>')
+  const headIdx = out.indexOf('<HEAD lang="zh">')
+  const bridgeIdx = out.indexOf('window.__DSH_STARTUP__=cfg;')
+  assert.ok(headIdx >= 0 && bridgeIdx > headIdx, '桥接脚本应插在 <HEAD ...> 之后')
+})
+
+test('rc2 audit: /diag accepts pre-parsed object req.body and rejects aborted stream', async () => {
+  const { webServer } = boot({ home: fs.mkdtempSync(path.join(os.tmpdir(), 'dshui-diag-obj-')) })
+  const okResp = await callRoute(webServer, `${ROUTE_PREFIX}/diag`, {
+    method: 'POST',
+    headers: { host: '127.0.0.1:19387', 'x-dshui-action': 'diag' },
+    body: { mode: 'bg', ok: true },
+  })
+  assert.equal(okResp.statusCode, 204)
+  const diag = await callRoute(webServer, `${ROUTE_PREFIX}/diag.json`)
+  assert.equal(JSON.parse(diag.body).report.mode, 'bg')
+
+  // 模拟客户端中途断开（aborted 事件）
+  const handlers = {}
+  const abortedReq = {
+    method: 'POST',
+    url: `${ROUTE_PREFIX}/diag`,
+    headers: { host: '127.0.0.1:19387', 'x-dshui-action': 'diag' },
+    complete: false,
+    on(ev, fn) {
+      handlers[ev] = fn
+      if (ev === 'aborted') setImmediate(() => fn())
+    },
+  }
+  const route = webServer.routes.get(`exact ${ROUTE_PREFIX}/diag`)
+  const abortedRes = {
+    statusCode: 200,
+    headers: {},
+    body: '',
+    setHeader(k, v) { this.headers[k] = v },
+    writeHead(code, hdrs) { this.statusCode = code; Object.assign(this.headers, hdrs || {}) },
+    end(chunk) { if (chunk) this.body += chunk },
+  }
+  await route.handler(abortedReq, abortedRes)
+  assert.equal(abortedRes.statusCode, 400, '客户端流中止时不应挂起，应返回 400')
 })

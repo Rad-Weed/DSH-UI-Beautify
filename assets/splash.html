@@ -304,13 +304,17 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     return C.theme === 'dark' || (C.theme === 'auto' && !!(mq && mq.matches));
   }
 
-  var root = null, timers = [], skipped = false, finished = false, started = 0;
+  var root = null, timers = [], skipped = false, finished = false, started = 0, runGen = 0;
 
   function ms(v) { return Math.round(v / C.speed); }
+  function schedule(fn, delay) {
+    var id = setTimeout(fn, Math.max(0, delay));
+    timers.push(id);
+    return id;
+  }
   function wait(v) {
     return new Promise(function (res) {
-      var id = setTimeout(res, Math.max(0, ms(v)));
-      timers.push(id);
+      schedule(res, ms(v));
     });
   }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; }
@@ -537,11 +541,18 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       var dpr = window.devicePixelRatio || 1;
       var rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
+      var nextW = Math.max(1, Math.floor(rect.width * dpr));
+      var nextH = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width === nextW && canvas.height === nextH && viewDpr === dpr && layerNodes.length) {
+        viewW = rect.width;
+        viewH = rect.height;
+        return;
+      }
       viewW = rect.width;
       viewH = rect.height;
       viewDpr = dpr;
-      canvas.width = Math.max(1, Math.floor(viewW * dpr));
-      canvas.height = Math.max(1, Math.floor(viewH * dpr));
+      canvas.width = nextW;
+      canvas.height = nextH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       computeLayout(viewW, viewH);
     }
@@ -953,11 +964,13 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     var x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
     return x - Math.floor(x);
   }
-  function scrambleLine(el, dur, seed) {
+  function scrambleLine(el, dur, seed, gen) {
     if (!el) return;
     var raw = el.getAttribute('data-text') || el.textContent;
     var n = raw.length, t0 = performance.now();
+    var myGen = gen != null ? gen : runGen;
     function frame() {
+      if (myGen !== runGen || finished) return;
       var now = performance.now();
       var p = Math.min(1, Math.max(0, (now - t0) / dur));
       var solved = Math.floor(outCubic(p) * n);
@@ -1146,10 +1159,10 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
   }
 
   var fitStarted = false;
-  function startTitle(idx) {
+  function startTitle(idx, gen) {
     var lns = root.querySelectorAll('.word .ln');
     if (C.titleMode === 'scramble') {
-      scrambleLine(lns[idx], ms(880), idx * 7 + 3);
+      scrambleLine(lns[idx], ms(880), idx * 7 + 3, gen);
       return;
     }
     if (fitStarted) return;
@@ -1217,10 +1230,11 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     }
   }
 
-  function countTo(node, to, dur) {
+  function countTo(node, to, dur, gen) {
     var t0 = performance.now();
+    var myGen = gen != null ? gen : runGen;
     function frame() {
-      if (finished) return;
+      if (myGen !== runGen || finished) return;
       var p = Math.min(1, Math.max(0, (performance.now() - t0) / dur));
       node.textContent = String(Math.round(p * to)).padStart(4, '0');
       if (p < 1) requestAnimationFrame(frame);
@@ -1228,7 +1242,11 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     requestAnimationFrame(frame);
   }
 
-  function showCard() {
+  function showCard(gen) {
+    var myGen = gen != null ? gen : runGen;
+    if (myGen !== runGen) return;
+    var old = document.getElementById('swCard');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     var card = document.createElement('div');
     card.id = 'swCard';
     var cardA = document.createElement('div');
@@ -1239,24 +1257,35 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     cardC.className = 'c'; cardC.textContent = 'Session Established · Ctrl+Alt+B 可重播';
     card.appendChild(cardA); card.appendChild(cardB); card.appendChild(cardC);
     document.body.appendChild(card);
-    requestAnimationFrame(function () { card.classList.add('in'); });
-    setTimeout(function () {
+    requestAnimationFrame(function () {
+      if (myGen !== runGen) return;
+      card.classList.add('in');
+    });
+    schedule(function () {
+      if (myGen !== runGen) return;
       card.classList.remove('in');
-      setTimeout(function () { if (card.parentNode) card.parentNode.removeChild(card); }, 340);
+      schedule(function () {
+        if (card.parentNode) card.parentNode.removeChild(card);
+      }, 340);
     }, 3200);
   }
 
   function finish() {
     if (finished) return;
     finished = true;
+    var myGen = runGen;
     clearTimers();
     if (root) root.classList.add('closing');
-    setTimeout(function () { if (root) root.classList.add('out'); }, ms(320));
+    schedule(function () {
+      if (myGen !== runGen) return;
+      if (root) root.classList.add('out');
+    }, ms(320));
     if (document.body) document.body.style.overflow = '';
-    setTimeout(function () {
+    schedule(function () {
+      if (myGen !== runGen) return;
       NN.stop();
       if (root) root.style.display = 'none';
-      showCard();
+      showCard(myGen);
       try { window.dispatchEvent(new CustomEvent('dsh-startup:done')); } catch (e) {}
     }, ms(820));
   }
@@ -1331,28 +1360,35 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
     finish();
   }
 
-  async function run() {
+  async function run(gen) {
     root.classList.add('s1');
     await wait(120);
+    if (gen !== runGen || finished) return;
     root.classList.add('s2');       /* 开场先迅速显现 3 层静态神经节点 */
     await wait(280);
+    if (gen !== runGen || finished) return;
     root.classList.add('s3');
-    startTitle(0);
+    startTitle(0, gen);
     NN.startFlow();                 /* 随 DEEPSEEK 开始同步启动高速数据流传 */
-    countTo(document.getElementById('bigNum'), 2025, ms(1670));
+    countTo(document.getElementById('bigNum'), 2025, ms(1670), gen);
     layerCount(1, 3);
     await wait(150);
+    if (gen !== runGen || finished) return;
     root.classList.add('s4');       /* HARNESS 紧随升起，两行字与神经网络同频拟合流转 */
-    startTitle(1);
+    startTitle(1, gen);
     await wait(1350);
+    if (gen !== runGen || finished) return;
     root.classList.add('s6');
     await wait(450);
+    if (gen !== runGen || finished) return;
     root.classList.add('s7');
     await wait(1400);
+    if (gen !== runGen || finished) return;
     if (!C.stayPreview) finish();
   }
 
   function start() {
+    var gen = ++runGen;
     started = performance.now();
     skipped = false; finished = false;
     fitStarted = false;
@@ -1394,12 +1430,15 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
       });
     }
 
-    run();
+    run(gen);
   }
 
   window.DSH11_SPLASH_API__ = {
     replay: function () {
+      runGen++;
       finished = true; clearTimers(); NN.stop();
+      var oldCard = document.getElementById('swCard');
+      if (oldCard && oldCard.parentNode) oldCard.parentNode.removeChild(oldCard);
       root = document.getElementById('sw-root');
       if (root) {
         root.classList.remove('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'out', 'closing');
@@ -1417,7 +1456,7 @@ html.dark-base .cfg{--c-ink:#e8eefb;--c-paper:#121a28;--c-acc:#6f97ff;--c-hair:r
         });
         root.querySelectorAll('.word span').forEach(function (el) { el.style.transform = ''; });
       }
-      setTimeout(start, 40);
+      schedule(start, 40);
     },
     skip: skip,
     config: C
