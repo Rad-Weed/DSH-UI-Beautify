@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { attachWindowsMenu, buildChatDom, createDom } from './fake-dom.js'
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -3210,6 +3211,8 @@ test('开屏动画面板与配置：已移除无音频的死音效开关，保�
     ['fit', 'scramble'].indexOf(splashCfgOf(dom).titleMode) !== -1,
     '每次播放应随机选 fit / scramble',
   )
+  assert.equal(splashCfgOf(dom).contrast, 1, '默认应传虎鲸对比度 1（100%）')
+  assert.equal(splashCfgOf(dom).fontContrast, 1, '默认应传字体对比度 1（100%）')
   assert.doesNotMatch(api.diagnose(), /音效开/, '神经网 V2 无音频引擎，诊断文案不应误报音效开')
   // 打开面板确认已移除死开关 [data-splash-sound-toggle]
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
@@ -3218,6 +3221,9 @@ test('开屏动画面板与配置：已移除无音频的死音效开关，保�
   const panel = dom.document.getElementById('__dshui-switcher')
   assert.ok(panel, '点击胶囊后应打开控制面板')
   assert.equal(panel.querySelector('[data-splash-sound-toggle]'), null, '控制面板不应渲染已废弃的音效开关')
+  assert.equal(panel.querySelector('[data-splash-sheen-replay]'), null, '控制面板不应再渲染未生效的「✦ 光影」入口')
+  assert.equal(panel.textContent.includes('✦ 光影'), false, '面板文案中不应残留「✦ 光影」')
+  assert.equal(api.splash.replaySheen, undefined, '父页面不应再暴露无实际入口的 replaySheen API')
 })
 
 test('开屏动画：设置里关闭 / ?splash=0 / 减弱动态 都不播放', async () => {
@@ -3287,6 +3293,96 @@ test('开屏动画：面板里可以关/开，并写进 localStorage', async () 
   assert.equal(api.status().splash.enabled, true, '再点应打开')
 })
 
+test('虎鲸对比度：面板滑块实时作用于当前开屏、持久化，并在下次开屏恢复', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  fireSplashMessage(dom, { __dshuiSplash: 'done' })
+  dom.advance(600)
+  const pill = pillOf(dom)
+  pill._listeners.click[0]({ type: 'click', target: pill, stopPropagation() {} })
+  const panel = dom.document.getElementById('__dshui-switcher')
+  assert.ok(panel, '面板应打开')
+  const slider = panel.querySelector('[data-splash-contrast-slider]')
+  assert.ok(slider, '开屏分区应渲染对比度滑块')
+  assert.equal(slider.min, '0.2')
+  assert.equal(slider.max, '2.2')
+  assert.equal(slider.step, '0.05')
+  assert.equal(slider.value, '1')
+  const out = panel.querySelector('.__dshui-splash-contrast-value')
+  assert.equal(out.textContent, '100%')
+
+  // 正在播放的 iframe 支持热更新：滑块输入直接调用其 setContrast。
+  api.splash.replay()
+  await flush()
+  let live = null
+  const frame = splashOf(dom).querySelector('iframe')
+  frame.contentWindow = { DSH11_SPLASH_API__: { setContrast: function (value) { live = value } } }
+  slider.value = '1.65'
+  slider._listeners.input[0]({ type: 'input', target: slider, stopPropagation() {} })
+  assert.equal(live, 1.65, '滑块应实时写入当前开屏 iframe')
+  assert.equal(out.textContent, '165%', '数值标签应即时更新')
+  assert.equal(api.status().splash.contrast, 1.65)
+  assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1')).contrast, 1.65, '对比度应持久化')
+
+  assert.equal(api.splash.setContrast(9), 2.2, '对比度应钳制到最大值')
+  assert.equal(api.splash.setContrast(0), 0.2, '对比度应钳制到最小值')
+  api.splash.setContrast(1.4)
+  const persisted = dom.window.localStorage.getItem('__dshui.splash.v1')
+
+  const dom2 = buildChatDom()
+  dom2.window.localStorage.setItem('__dshui.splash.v1', persisted)
+  const second = runClient(dom2, { splash: true })
+  await flush()
+  assert.equal(second.api.status().splash.contrast, 1.4, '下次启动应从存档恢复对比度')
+  assert.equal(splashCfgOf(dom2).contrast, 1.4, '新开屏 iframe 的配置应带恢复后的对比度')
+})
+
+test('字体对比度：独立于虎鲸滑块，实时热更新字标、持久化并在下次开屏恢复', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  fireSplashMessage(dom, { __dshuiSplash: 'done' })
+  dom.advance(600)
+  const pill = pillOf(dom)
+  pill._listeners.click[0]({ type: 'click', target: pill, stopPropagation() {} })
+  const panel = dom.document.getElementById('__dshui-switcher')
+  const slider = panel.querySelector('[data-splash-font-contrast-slider]')
+  assert.ok(slider, '开屏分区应渲染字体对比度滑块')
+  assert.equal(slider.min, '0.2')
+  assert.equal(slider.max, '2.2')
+  assert.equal(slider.step, '0.05')
+  assert.equal(slider.value, '1', '当前字标样式应为 100%')
+  const out = panel.querySelector('.__dshui-splash-font-contrast-value')
+  assert.equal(out.textContent, '100%')
+
+  api.splash.replay()
+  await flush()
+  let liveFont = null
+  const frame = splashOf(dom).querySelector('iframe')
+  frame.contentWindow = { DSH11_SPLASH_API__: { setFontContrast: function (value) { liveFont = value } } }
+  slider.value = '1.55'
+  slider._listeners.input[0]({ type: 'input', target: slider, stopPropagation() {} })
+  assert.equal(liveFont, 1.55, '字体滑块应实时写入当前开屏 iframe')
+  assert.equal(out.textContent, '155%')
+  assert.equal(api.status().splash.fontContrast, 1.55)
+  assert.equal(api.status().splash.contrast, 1, '改字体对比度不应影响虎鲸对比度')
+  assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1')).fontContrast, 1.55, '字体对比度应独立持久化')
+
+  assert.equal(api.splash.setFontContrast(9), 2.2, '字体对比度应钳制到最大值')
+  assert.equal(api.splash.setFontContrast(0), 0.2, '字体对比度应钳制到最小值')
+  api.splash.setFontContrast(1.3)
+  api.splash.setContrast(1.6)
+  const persisted = dom.window.localStorage.getItem('__dshui.splash.v1')
+
+  const dom2 = buildChatDom()
+  dom2.window.localStorage.setItem('__dshui.splash.v1', persisted)
+  const second = runClient(dom2, { splash: true })
+  await flush()
+  assert.equal(second.api.status().splash.fontContrast, 1.3, '下次启动应恢复字体对比度')
+  assert.equal(second.api.status().splash.contrast, 1.6, '两项对比度应分别恢复')
+  assert.equal(splashCfgOf(dom2).fontContrast, 1.3, '新开屏 iframe 的配置应带恢复后的字体对比度')
+})
 
 const welcomeOf = (dom) => dom.document.getElementById('__dshui-welcome')
 
@@ -3602,7 +3698,7 @@ test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.2.1')
+  assert.equal(st.version, '1.2.2')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
   assert.equal(st.opacity, 0.35)
@@ -4566,13 +4662,13 @@ test('关闭开屏后的启动防闪：已清透明的链外盖子在后续扫�
   assert.equal(api.status().wallpaper.coverCount, 0)
 })
 
-test('开屏背景与神经网络 V2：覆盖层与壁纸同色、含神经网络画布与镂空内阴影字效，且默认传 stayPreview=false', async () => {
+test('开屏 Whale V3：覆盖层与新首页底色一致、内嵌官方无损虎鲸帧图集，且默认传 stayPreview=false', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom, { splash: true })
   await flush()
   const lightSp = splashOf(dom)
   assert.ok(lightSp)
-  assert.match(lightSp.style.cssText, /#e7e8ec/i, '浅色开屏底色应与壁纸背景同色')
+  assert.match(lightSp.style.cssText, /#f7f8fb/i, '浅色开屏底色应与 Whale V3 浅色底一致')
   const frame = lightSp.querySelector('iframe')
   assert.ok(frame && String(frame.src || '').includes(encodeURIComponent('"stayPreview":false')), '宿主挂载时应传入 stayPreview:false 以正常收尾揭幕')
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
@@ -4582,16 +4678,54 @@ test('开屏背景与神经网络 V2：覆盖层与壁纸同色、含神经网�
   api.splash.replay()
   const darkSp = splashOf(dom)
   assert.ok(darkSp)
-  assert.match(darkSp.style.cssText, /#121a28/i, '深色开屏底色应与暗夜壁纸背景同色')
+  assert.match(darkSp.style.cssText, /#0f141d/i, '深色开屏底色应与 Whale V3 深色底一致')
 
   const fs = await import('node:fs')
   const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
-  assert.match(splashHtml, /id="nnCanvas"/, '应包含神经网络画布')
-  assert.match(splashHtml, /--paper:#e7e8ec/, '浅色 --paper 应匹配壁纸背景')
-  assert.match(splashHtml, /--paper:#121a28/, '深色 --paper 应匹配暗夜壁纸背景')
-  assert.doesNotMatch(splashHtml, /#sw-root::before/, '不应再给整个窗口加边际线条与内阴影')
-  assert.match(splashHtml, /\.word span\{[^}]*filter:url\(#sw-hollow-shadow\)/, '主标题文字应启用镂空内阴影滤镜')
-  assert.match(splashHtml, /<filter id="sw-hollow-shadow"[\s\S]*?operator="erode"[\s\S]*?<\/filter>/, '应包含镂空描边与字形内阴影 SVG 滤镜')
+  assert.match(splashHtml, /id="whaleCanvas"/, '应包含像素虎鲸画布')
+  assert.doesNotMatch(splashHtml, /id="nnCanvas"/, '旧神经网络画布应已移除')
+  assert.ok(
+    splashHtml.includes('<div class="wordmark" role="img" aria-label="DEEPSEEK HARNESS"><span class="wm-word">DEEPSEEK</span><span class="wm-word">HARNESS</span><div class="wordmark-sheen" id="wmSheen" aria-hidden="true"><span class="wm-word">DEEPSEEK</span><span class="wm-word">HARNESS</span></div></div>'),
+    '商标应保留横向并列的两个词元，并叠加一层对齐的高光轮廓副本',
+  )
+  assert.ok(splashHtml.includes('.wordmark-sheen.run{'), '光影改由独立 run 类显式控制，避免重播时留在结束态')
+  assert.ok(splashHtml.includes('@keyframes wm-sheen{'), '应定义划过商标的一次性光影关键帧')
+  assert.ok(splashHtml.includes('animation:wm-sheen 1.45s cubic-bezier(.22,.61,.36,1) .62s both'), '光影应在字标淡入后从左向右扫过一次')
+  assert.ok(splashHtml.includes('mix-blend-mode:screen'), '高光层应以滤色方式叠亮深色与蓝色描边')
+  assert.ok(splashHtml.includes('void sheenEl.offsetWidth;'), '重播前应强制回流复位 CSS 动画')
+  assert.ok(splashHtml.includes('replaySheen: replaySheen'), '开屏页应暴露只重播光影的 API')
+  assert.match(splashHtml, /<filter id="sw-hollow-shadow"[\s\S]*?operator="erode"[\s\S]*?<\/filter>/, '应复用上一版的镂空描边与内阴影 SVG 滤镜')
+  assert.ok(
+    splashHtml.includes('filter:url(#sw-hollow-shadow) drop-shadow(-1.3px 1.5px 1.1px var(--wm-shadow)) drop-shadow(-1.2px 1.5px 4px var(--wm-halo)) contrast(var(--wm-boost,1))'),
+    '外阴影与柔光应统一朝左下偏移，表现右上角光源',
+  )
+  assert.match(splashHtml, /<feOffset in="blur" dx="-1\.8" dy="1\.8" result="blurOff"\/>/, '内阴影应随右上角光源朝左下偏移')
+  assert.ok(splashHtml.includes('contrast(var(--wm-boost,1))'), '字体对比度 >100% 时应一起增强字色、描边与阴影')
+  assert.ok(splashHtml.includes('opacity:var(--wm-opacity,1)'), '字体对比度 <100% 时应淡化整组字标')
+  assert.match(splashHtml, /\.sub\{[\s\S]*?font-size:15px/, '状态文字应从 11px 放大两号到 15px')
+  assert.match(splashHtml, /\.wordmark \.wm-word \+ \.wm-word\{color:var\(--accent\)\}/, 'HARNESS 应保留低饱和强调色')
+  assert.ok(splashHtml.includes('<div class="sub">正在进入工作台</div>'), '状态行只保留纯文字，不再带圆点或细进度线')
+  assert.doesNotMatch(splashHtml, /id="progressBar"|class="progress"|class="pip"/, '应彻底移除细进度线、轨道、圆点及其光晕')
+  assert.match(splashHtml, /--paper:#f7f8fb/, '浅色 --paper 应为 Whale V3 浅色底')
+  assert.match(splashHtml, /--paper:#0f141d/, '深色 --paper 应为 Whale V3 深色底')
+  assert.match(splashHtml, /var ATLAS = \{ width: 192, height: 108, columns: 12, frames: 137 \};/, '应声明官方图集的 192×108×137 帧几何')
+  assert.match(splashHtml, /--whale-opacity/, '虎鲸画布应通过 CSS 变量接收对比度')
+  assert.match(splashHtml, /setContrast: function \(value\)/, '开屏页应暴露 setContrast 供父面板热更新')
+  assert.match(splashHtml, /setFontContrast: function \(value\)/, '开屏页应暴露 setFontContrast 供父面板热更新')
+  assert.match(splashHtml, /id="swContrast"/, '独立演示页应带可拖动的对比度滑块')
+  assert.match(splashHtml, /id="swFontContrast"/, '独立演示页应带单独的字体对比度滑块')
+  const atlasMatch = /<script id="whale-atlas-data"[^>]*>([^<]+)<\/script>/.exec(splashHtml)
+  assert.ok(atlasMatch, '应内嵌 whale-atlas-data 图集数据块')
+  const atlasBytes = Buffer.from(atlasMatch[1].replace(/\s+/g, ''), 'base64')
+  assert.equal(atlasBytes.length, 189208, '内嵌图集字节数应与官方 breach-atlas.webp 一致')
+  assert.equal(
+    createHash('sha256').update(atlasBytes).digest('hex'),
+    '6ab7c778b7085b0248525bd5640933eee2891c836ba33129a1bd6bbae80eaf63',
+    '内嵌图集必须与官方原始资产字节一致',
+  )
+  assert.equal(atlasBytes.subarray(0, 4).toString('latin1'), 'RIFF')
+  assert.equal(atlasBytes.subarray(8, 12).toString('latin1'), 'WEBP')
+  assert.equal(atlasBytes.includes(Buffer.from('ANMF')), false, '原始图集应为静态帧图而非动画 WebP')
   assert.equal(api.status().restart, undefined, '1.1.0 不应再残留 restart 状态')
   assert.equal(api.restart, undefined, '1.1.0 不应再暴露 __DSHUI__.restart')
   assert.doesNotMatch(api.diagnose(), /重启:/, '诊断文本不应残留重启键状态')
@@ -4627,9 +4761,10 @@ test('开屏安全与无障碍：根节点使用 dialog 语义（无 aria-hidden
 
   const fs = await import('node:fs')
   const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
-  assert.match(splashHtml, /ensureSprites\(pal\)/, '开屏 Canvas 应使用离屏图集缓存')
-  assert.match(splashHtml, /startLoop\(\)/, '开屏 Canvas 应只在 flow 激活时启动 rAF 循环')
-  assert.doesNotMatch(splashHtml, /drawBlurredWord[\s\S]{0,120}ctx\.filter\s*=\s*'blur/, 'drawBlurredWord 不应每帧调用 ctx.filter = blur')
+  assert.match(splashHtml, /function decodeAtlas\(\)/, '开屏应一次性解码官方虎鲸图集到像素缓存')
+  assert.match(splashHtml, /pixels = reader\.getImageData\(0, 0, source\.width, source\.height\)\.data/, '图集像素应缓存供每帧复用')
+  assert.match(splashHtml, /requestAnimationFrame\(tick\)/, '开屏应使用 rAF 驱动 24fps 鲸鱼播放')
+  assert.doesNotMatch(splashHtml, /ctx\.filter\s*=\s*['"]blur/, '开屏不得每帧设置模糊滤镜')
 })
 
 test('焦点轮廓类名词界：hRNjzW_itemIcon / hRNjzW_itemLabel 不误匹配，框住整行 hRNjzW_item', async () => {
@@ -4813,5 +4948,3 @@ test('级联菜单焦点轮廓命中目标归一：镜像内子元素归一到�
   dom.document.dispatchEvent({ type: 'click', target: effortItem, button: 0, isTrusted: false })
   assert.equal(box.style.display, 'none', '合成 click（isTrusted:false）不得在侧边菜单上误出焦点轮廓框')
 })
-
-

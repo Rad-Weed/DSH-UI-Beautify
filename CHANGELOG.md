@@ -2,6 +2,19 @@
 
 All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in this file.
 
+## [1.2.2] - 2026-12-31
+
+### Added — 像素虎鲸开屏 V3
+- **官方无损帧图集**：从 DSH 官方品牌包 `@deepseek-ai/dsh-client-ui-brand-official` 提取 `breach-atlas.webp`（189,208 字节、2304×1296、12 列 × 137 帧、每帧 192×108），以 base64 内嵌进单文件 `assets/splash.html`，不新增 Host 路由、不引入外部资源；内嵌字节与原图 SHA-256 一致。
+- **Canvas 点阵渲染**：沿用官方通道编码（R = 圆点半径、G = 不透明度），24fps / 5.7 秒时间轴，按主题与 DPR 自适应绘制灰阶点阵虎鲸；保留跳过、完整重播、超时/异常兜底、`prefers-reduced-motion` 与 `role="dialog"` 语义，移除旧神经网络画布与随机标题模式。
+- **横排镂空扫光字标**：`DEEPSEEK` / `HARNESS` 恢复上一版的细线空心描边与内外阴影（`sw-hollow-shadow` SVG 滤镜 + `drop-shadow`）；光源设在右上角，内外阴影统一朝左下偏移。字标淡入后一条斜向高光扫过一次；完整重播通过独立 `.run` 类与强制回流显式复位动画，每次都能再次扫过。
+- **双对比度控制**：控制面板「开屏与系统」新增「虎鲸对比度」与「字体对比度」滑块（`20%–220%`、步进 `5%`、默认 `100%`，当前字标样式即 `100%`）；对应 `__DSHUI__.splash.setContrast(v)` / `setFontContrast(v)`，写入 `__dshui.splash.v1` 的 `contrast` / `fontContrast` 并支持当前 iframe 实时更新。独立演示页左下角同步提供两根预览滑块。
+- **状态行收敛**：字标下方仅保留“正在进入工作台”纯文字，桌面 `11px → 15px`、窄屏 `10px → 14px`，删除细进度线、轨道、前置圆点及其光晕。
+- **控制面板清理**：保留「开屏动画：开 / 关」与「↻ 重播」；移除未生效的独立光影重播按钮及对应父页面 API。
+- **测试基线**：Host `37/37` · Client `131/131`（共 `168/168` 全部通过）。新增图集字节一致性、双对比度持久化/热更新、字标滤镜/阴影方向与扫光重播复位等回归断言。
+
+---
+
 ## [1.2.1] - 2026-12-30
 
 ### Fixed & Compatibility（DSH 0.4.0-rc.2 兼容与收尾）
@@ -11,7 +24,7 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 - **开屏渲染与重播加固（`assets/splash.html`）**：`NN.resize()` 在画布像素尺寸与 DPR 未变且已初始化时不重设 backing store，消除同尺寸触发的 1 帧闪烁；引入 `runGen` 代际令牌与 `schedule()` 统一计时器管理，消除快速连点重播时 `finish()`/`showCard()`/`scrambleLine()`/`countTo()` 的竞态串场。
 - **Host 边界与性能加固（`lib/index.js`）**：`selfRejection()` 拒绝畸形 Host、跨协议 Origin 与 `Origin: null`（兼容 `X-Forwarded-Proto`）；`/status.json` 改用 `resolveImageMeta()` 避免读盘；`/bg.png` 放宽同 stat 缓存命中；`readPostBody()` 兼容预解析对象 `req.body` 并监听 `aborted`/`close` 防止断流挂起；`injectSplashBridge()` 改用 `/<head\b[^>]*>/i` 大小写无关匹配。
 - **零依赖便携安装脚本**：内置 `install-dsh-ui-beautify.ps1` / `.cmd`（绕过 DSH 内置 `pnpm` 缺失问题），支持 `DSH_HOME`、`package.json.lock` 互斥锁、备份后原子写 `package.json` 及 `-DryRun` / `-Uninstall`。
-- **测试基线**：Host `37/37` · Client `129/129`（共 `166/166` 全部通过）。
+- **测试基线**：Host `37/37` · Client `127/127`（共 `164/164` 全部通过）。
 
 ---
 

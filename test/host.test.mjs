@@ -679,9 +679,9 @@ test('路由 /client.js：出浏览器可执行的脚本', async () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'client.js' }), '脚本必须语法合法')
 })
 
-test('v1.2.1 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
+test('v1.2.2 纯净清洗校验：版本号对齐，Host 不含 child_process / app.asar / powershell / 本机硬编码路径', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'))
-  assert.equal(PLUGIN_VERSION, '1.2.1')
+  assert.equal(PLUGIN_VERSION, '1.2.2')
   assert.equal(pkg.version, PLUGIN_VERSION)
   const indexSrc = fs.readFileSync(path.join(PACKAGE_ROOT, 'lib', 'index.js'), 'utf8')
   assert.doesNotMatch(indexSrc, /child_process|app\.asar|powershell|D:\\\\DSH/i, 'Host 不应残留重启/壳补丁/子进程或本机安装路径')

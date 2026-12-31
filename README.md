@@ -1,8 +1,8 @@
 ﻿# DSH UI Beautify · DSH 界面美化
 
-为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、神经网络开屏动画与全局视觉增强的**纯 Cordis 插件**。
+为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、像素虎鲸开屏动画与全局视觉增强的**纯 Cordis 插件**。
 
-- **当前版本**：`v1.2.1`
+- **当前版本**：`v1.2.2`
 - **包名 / 标识**：`dsh-ui-beautify` · 路由前缀 `/dsh-ui-beautify/*` · 全局调试对象 `window.__DSHUI__` · 存储键 `__dshui.*`
 - **设计边界**：零侵入页面布局、不修改 `app.asar`、不启动子进程或后台常驻服务、无任何网络请求与遥测。
 
@@ -17,7 +17,8 @@
 | **静态壁纸模式** | 支持 **背景（默认）** 与 **纹理**：背景模式将壁纸铺在最底层（浅色默认浓度 `0.35` / 薄纱 `8%`；深色 `0.70`）；纹理模式整页混合（浅色 `multiply 0.49`，深色 `lighten 0.85`）。 |
 | **深浅色与壁纸源** | 自动识别 `body[data-ds-dark-theme]`；桌面原图优先，缺失时自动回落包内 WebP（支持 `1080p` / `1440p` 自动适配与 `4K` 手动切换）；浅色提供 `deepseek` / `deepseek 黑白无水面`，深色提供 `暗夜`（`assets/deepseek-dark.webp`）。 |
 | **真毛玻璃（`backdrop-filter`）** | 覆盖对话主面板、用户输入气泡（支持透明/模糊/自定义配色，出厂 `40% 透 · 4px · #7cabfe`）、代码块/文件卡片、提问气泡、`ImageLightbox`、模型/指令菜单、模态弹窗与侧栏/插件/代码评审/统计页（默认模糊 `2px` · 白层 `40%`，DSH 面板 `13px` / `54%→87%`）。 |
-| **神经网络开屏 V2** | 5 层 2.5D 神经网络数据流 Canvas 动画（离屏图集 Sprite Atlas 预渲染 + 按需 rAF 帧循环，零逐帧 `ctx.filter`/`shadowBlur`），下方 **镂空描边 + 轮廓内向阴影** `DEEPSEEK HARNESS` 主标题；随机触发「AI 拟合」/「乱码生成」，跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
+| **像素虎鲸开屏 V3** | 内嵌 DSH 官方无损 WebP 帧图集 `breach-atlas.webp`（189,208 字节、2304×1296、137 帧），以 Canvas 2D 按 24fps 解码绘制灰阶点阵虎鲸；R/G 通道编码圆点半径与不透明度。支持浅/深主题、`20%–220%` 虎鲸对比度与字体对比度、DPR 自适应绘制、跳过、完整重播、超时/异常兜底与 `prefers-reduced-motion`。跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
+| **镂空字标与扫光** | 横排 `DEEPSEEK` / `HARNESS` 双词元，复用 `sw-hollow-shadow` SVG 滤镜生成细线空心描边与内阴影，右上角光源朝左下投影；字标淡入后一条斜向高光扫过一次，完整重播时会再次播放。字标下方仅保留“正在进入工作台”纯文字。 |
 | **模型级联菜单（Cascading Menu）** | 将模型选择菜单（模型 / 推理等级 / 智能体团队协作）从单页下钻升级为**左右平铺 + 悬停侧展子菜单**，严格白名单识别不误触权限等普通菜单；控制面板支持独立开关（`__dshui.cascadeMenu.v1`）。 |
 | **点击与焦点高可见性轮廓** | 默认开启，鼠标点击或键盘导航控件时绘制外扩 `5px` 纯黑细框 + 内外双向淡化阴影（平滑亮起后淡出）；精确类名边界匹配（不误框 `hRNjzW_itemIcon`/`itemLabel`），交互角色白名单与合成点击过滤避免误框容器或级联切换错位。 |
 | **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `6px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
@@ -32,8 +33,8 @@
 - Node.js `>= 18`（Cordis 运行时由 DSH 宿主自带）
 
 ### 安装步骤
-1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.1.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
-2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.1`）。
+1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.2.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
+2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.2`）。
 3. **完全重启 DSH 客户端** 一次以生效（桌面壳注入行在启动时收集）。
 
 > 若安装过程遇到 pnpm 报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 等 lockfile 校验错误，请将 npm registry 指向官方源 `https://registry.npmjs.org/` 后重试。
@@ -67,7 +68,8 @@ powershell -ExecutionPolicy Bypass -File .\install-dsh-ui-beautify.ps1
 | `setFrostEnabled(v)` / `setFrostBlur(px)` / `setFrostAlpha(v)` | 开关毛玻璃 / 模糊半径（`0~30`） / 白层浓度（`0.02~0.85`） |
 | `setBubbleFx(v)` / `setAiReplyFx(v)` / `setCaretBlur(px)` | 开关气泡视觉 / AI 思考视效 / 光标光晕（`0~16`） |
 | `setFocusRing(v)` / `setCascadeMenu(v)` / `setMotion(v)` | 开关点击与焦点轮廓 / 模型级联菜单 / 全局动效 |
-| `splash.replay()` / `skip()` / `setEnabled(v)` | 重播 / 跳过 / 开关开屏动画 |
+| `splash.replay()` / `skip()` / `setEnabled(v)` | 重播（同时重播扫光）/ 跳过 / 开关开屏动画 |
+| `splash.setContrast(v)` / `setFontContrast(v)` | 调整虎鲸点阵对比度 / 镂空字标对比度（`0.2~2.2`，`1 = 100%`，立即作用于当前开屏并持久化） |
 | `switcher()` / `diag()` / `restoreDefaults()` / `uninstall()` | 切换器 / 诊断面板 / 恢复出厂默认 / 完整卸载并还原 DOM |
 
 ### 诊断路由
@@ -110,14 +112,14 @@ dsh-ui-beautify/
 │   ├── index.js                 # Host 半区：index 注入、路由与白名单壁纸解析、开屏桥接、信任栅栏
 │   └── client.js                # Client 半区：壁纸层、毛玻璃、防闪看护、轮廓浮层、控制面板与诊断
 ├── assets/
-│   ├── splash.html              # 神经网络 V2 开屏页（5 层 2.5D 画布 + 镂空内阴影主标题）
+│   ├── splash.html              # 像素虎鲸开屏 V3（内嵌无损帧图集 + 镂空扫光字标 + 双对比度）
 │   ├── deepseek-*.webp          # 浅色/黑白/暗夜多分辨率兜底壁纸（1080p / 1440p / 4K）
 │   └── plugin-icon.png          # 插件图标
 ├── scripts/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
 │   ├── host.test.mjs            # Host 侧单元测试（37 项）
-│   ├── client.test.mjs          # Client 侧单元测试（129 项）
+│   ├── client.test.mjs          # Client 侧单元测试（131 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
 ├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
@@ -146,12 +148,17 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 37/37 · client 129/129**（总计 `166/166` 全部通过）。
+当前测试基线：**host 37/37 · client 131/131**（总计 `168/168` 全部通过）。
 
 ---
 
 ## 版本摘要（完整记录见 [CHANGELOG.md](CHANGELOG.md)）
 
+- **v1.2.2（2026-12-31）**：
+  - **像素虎鲸开屏 V3**：以 DSH 官方 `breach-atlas.webp` 无损帧图集（137 帧 / 24fps）替换神经网络开屏，内嵌为单文件 HTML，新增主题底色、跳过、完整重播与错误兜底。
+  - **镂空扫光字标**：横排 `DEEPSEEK HARNESS` 恢复细线空心描边与内外阴影，光源设在右上角；淡入后斜向高光扫过一次，完整重播时再次播放；新增独立的虎鲸对比度与字体对比度滑块（`20%–220%`，默认 `100%`，自动持久化）。
+  - **文案与控件收敛**：状态行仅保留放大的“正在进入工作台”纯文字，移除细进度线、圆点与光晕；控制面板保留开关与完整重播，移除未生效的独立光影重播入口。
+  - **测试基线**：Host `37/37` · Client `131/131`（共 `168/168` 全部通过）。
 - **v1.2.1（2026-12-30）**：
   - **DSH `0.4.0-rc.2` 全面兼容**：补齐 10 对新 CSS Modules 哈希映射，修复纹理模式关闭毛玻璃时模态弹窗被壁纸压暗的问题。
   - **开屏与面板收尾修复**：移除神经网 V2 无音频引擎对应的死「音效：开/关」按钮；修复开屏 Canvas 同尺寸 `NN.resize()` 闪 1 帧与快速连点重播的 timer/rAF 竞态串场；修正 `#dshui-off`、URL `#hash` 与开屏中途切 `off` 边界。
@@ -178,9 +185,9 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 <details>
 <summary><b>English Summary</b></summary>
 
-**DSH UI Beautify (`v1.2.1`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a Sprite-Atlas-accelerated Neural Network V2 startup splash with hollow-outlined & inward-shadowed typography, a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
+**DSH UI Beautify (`v1.2.2`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `166` tests (`37` host + `129` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `168` tests (`37` host + `131` client). MIT License.
 
 </details>
