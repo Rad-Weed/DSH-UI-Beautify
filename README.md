@@ -2,7 +2,7 @@
 
 为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、像素虎鲸开屏动画与全局视觉增强的**纯 Cordis 插件**。
 
-- **当前版本**：`v1.2.2`
+- **当前版本**：`v1.2.3`
 - **包名 / 标识**：`dsh-ui-beautify` · 路由前缀 `/dsh-ui-beautify/*` · 全局调试对象 `window.__DSHUI__` · 存储键 `__dshui.*`
 - **设计边界**：零侵入页面布局、不修改 `app.asar`、不启动子进程或后台常驻服务、无任何网络请求与遥测。
 
@@ -14,14 +14,14 @@
 
 | 模块 | 说明 |
 |---|---|
-| **静态壁纸模式** | 支持 **背景（默认）** 与 **纹理**：背景模式将壁纸铺在最底层（浅色默认浓度 `0.35` / 薄纱 `8%`；深色 `0.70`）；纹理模式整页混合（浅色 `multiply 0.49`，深色 `lighten 0.85`）。 |
+| **静态壁纸模式** | 支持 **背景（默认）** 与 **纹理**：背景模式将壁纸铺在最底层（浅色默认浓度 `1.0` / 薄纱 `60%`；深色 `0.70`）；纹理模式整页混合（浅色 `multiply 0.65`，深色 `lighten 0.85`）。 |
 | **深浅色与壁纸源** | 自动识别 `body[data-ds-dark-theme]`；桌面原图优先，缺失时自动回落包内 WebP（支持 `1080p` / `1440p` 自动适配与 `4K` 手动切换）；浅色提供 `deepseek` / `deepseek 黑白无水面`，深色提供 `暗夜`（`assets/deepseek-dark.webp`）。 |
-| **真毛玻璃（`backdrop-filter`）** | 覆盖对话主面板、用户输入气泡（支持透明/模糊/自定义配色，出厂 `40% 透 · 4px · #7cabfe`）、代码块/文件卡片、提问气泡、`ImageLightbox`、模型/指令菜单、模态弹窗与侧栏/插件/代码评审/统计页（默认模糊 `2px` · 白层 `40%`，DSH 面板 `13px` / `54%→87%`）。 |
+| **真毛玻璃（`backdrop-filter`）** | 覆盖对话主面板、用户输入气泡（支持透明/模糊/自定义配色，默认 `65% 透 · 12px · #4d8efe`）、代码块/文件卡片、提问气泡、`ImageLightbox`、模型/指令菜单、模态弹窗与侧栏/插件/代码评审/统计页（默认模糊 `4px` · 白层 `40%`；二级面板径向白层 `50%→83%`；DSH 面板 `15px`）。 |
 | **像素虎鲸开屏 V3** | 内嵌 DSH 官方无损 WebP 帧图集 `breach-atlas.webp`（189,208 字节、2304×1296、137 帧），以 Canvas 2D 按 24fps 解码绘制灰阶点阵虎鲸；R/G 通道编码圆点半径与不透明度。支持浅/深主题、`20%–220%` 虎鲸对比度与字体对比度、DPR 自适应绘制、跳过、完整重播、超时/异常兜底与 `prefers-reduced-motion`。跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
 | **镂空字标与扫光** | 横排 `DEEPSEEK` / `HARNESS` 双词元，复用 `sw-hollow-shadow` SVG 滤镜生成细线空心描边与内阴影，右上角光源朝左下投影；字标淡入后一条斜向高光扫过一次，完整重播时会再次播放。字标下方仅保留“正在进入工作台”纯文字。 |
 | **模型级联菜单（Cascading Menu）** | 将模型选择菜单（模型 / 推理等级 / 智能体团队协作）从单页下钻升级为**左右平铺 + 悬停侧展子菜单**，严格白名单识别不误触权限等普通菜单；控制面板支持独立开关（`__dshui.cascadeMenu.v1`）。 |
 | **点击与焦点高可见性轮廓** | 默认开启，鼠标点击或键盘导航控件时绘制外扩 `5px` 纯黑细框 + 内外双向淡化阴影（平滑亮起后淡出）；精确类名边界匹配（不误框 `hRNjzW_itemIcon`/`itemLabel`），交互角色白名单与合成点击过滤避免误框容器或级联切换错位。 |
-| **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `6px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
+| **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `4px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
 | **长会话与低内存保护** | 视口按需恢复最近 `15` 条气泡与 DSH 折叠历史，离开视口 3 分钟回收；当气泡 `>300` / 思考行 `>800` / DOM 节点 `>12000` 时自动降级省内存，回落阈值稳定 10 秒后自动恢复。 |
 
 ---
@@ -33,8 +33,8 @@
 - Node.js `>= 18`（Cordis 运行时由 DSH 宿主自带）
 
 ### 安装步骤
-1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.2.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
-2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.2`）。
+1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.3.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
+2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.3`）。
 3. **完全重启 DSH 客户端** 一次以生效（桌面壳注入行在启动时收集）。
 
 > 若安装过程遇到 pnpm 报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 等 lockfile 校验错误，请将 npm registry 指向官方源 `https://registry.npmjs.org/` 后重试。
@@ -119,7 +119,7 @@ dsh-ui-beautify/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
 │   ├── host.test.mjs            # Host 侧单元测试（37 项）
-│   ├── client.test.mjs          # Client 侧单元测试（131 项）
+│   ├── client.test.mjs          # Client 侧单元测试（132 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
 ├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
@@ -148,12 +148,17 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 37/37 · client 131/131**（总计 `168/168` 全部通过）。
+当前测试基线：**host 37/37 · client 132/132**（总计 `169/169` 全部通过）。
 
 ---
 
 ## 版本摘要（完整记录见 [CHANGELOG.md](CHANGELOG.md)）
 
+- **v1.2.3（2026-12-31）**：
+  - **固化当前实机配置为默认**：背景模式浅色浓度 `1.0`、薄纱 `60%`；纹理浓度 `multiply 0.65 / overlay 0.35`；毛玻璃 `4px / 40%`，二级面板径向白层 `50%→83%`，气泡 `65% 透 / 12px / #4d8efe`，DSH 面板模糊 `15px`，光标光晕 `4px`。
+  - **开屏对比度默认**：虎鲸对比度默认 `220%`（`2.2`），字体对比度默认 `35%`（`0.35`），独立演示页与 DSH 面板同步。
+  - **恢复默认快照升级**：首次加载新版本时，把用户当前正在使用的 `__dshui.*` 配置刷新为这一版的恢复目标；同版本重启不再覆盖。
+  - **测试基线**：Host `37/37` · Client `132/132`（共 `169/169` 全部通过）。
 - **v1.2.2（2026-12-31）**：
   - **像素虎鲸开屏 V3**：以 DSH 官方 `breach-atlas.webp` 无损帧图集（137 帧 / 24fps）替换神经网络开屏，内嵌为单文件 HTML，新增主题底色、跳过、完整重播与错误兜底。
   - **镂空扫光字标**：横排 `DEEPSEEK HARNESS` 恢复细线空心描边与内外阴影，光源设在右上角；淡入后斜向高光扫过一次，完整重播时再次播放；新增独立的虎鲸对比度与字体对比度滑块（`20%–220%`，默认 `100%`，自动持久化）。
@@ -185,9 +190,9 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 <details>
 <summary><b>English Summary</b></summary>
 
-**DSH UI Beautify (`v1.2.2`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
+**DSH UI Beautify (`v1.2.3`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`) with defaults baked from the tuned live configuration (`220%` whale / `35%` type), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `168` tests (`37` host + `131` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `169` tests (`37` host + `132` client). MIT License.
 
 </details>

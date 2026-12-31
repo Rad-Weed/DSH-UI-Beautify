@@ -287,7 +287,7 @@ test('左上角 GUI：点入口不会被当成"点背景"，也不会拦页面�
   assert.equal(layer.classList.contains('is-faded'), false)
 })
 
-test('纹理模式：挂 multiply 层 + 浓度默认 0.49', async () => {
+test('纹理模式：挂 multiply 层 + 浓度默认 0.65', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
@@ -304,14 +304,14 @@ test('纹理模式：挂 multiply 层 + 浓度默认 0.49', async () => {
   // 毛玻璃 = 半透明白 + backdrop-filter（不再用伪元素贴图）
   assert.match(style, /body\.__dshui-frost \.__dshui-frost-surface\{/)
   assert.match(style, /background:radial-gradient\(ellipse at 50% 50%,/)
-  assert.match(style, /backdrop-filter:blur\(var\(--dsniang-frost-blur,2px\)\)/, '必须是真正的背景模糊')
+  assert.match(style, /backdrop-filter:blur\(var\(--dsniang-frost-blur,4px\)\)/, '必须是真正的背景模糊')
   assert.match(style, /-webkit-backdrop-filter:blur/, 'Safari/旧内核也要有')
   assert.equal(/::after/.test(style), false, '不再用 ::after 贴假图（改用 backdrop-filter 白层）')
 
-  // 浓度默认 0.49（作者实机取值，出厂默认）：写在**层的内联样式**上（样式表是不含数值的静态表）
-  assert.equal(api.status().opacity, 0.49)
+  // 浓度默认 0.65（固化的实机配置）：写在**层的内联样式**上（样式表是不含数值的静态表）
+  assert.equal(api.status().opacity, 0.65)
   dom.advance(600) // 等淡入补间走完
-  assert.equal(layer.style.getPropertyValue('opacity'), '0.49', '浓度应由层的内联样式承载')
+  assert.equal(layer.style.getPropertyValue('opacity'), '0.65', '浓度应由层的内联样式承载')
   assert.equal(
     /url\(/.test(style),
     false,
@@ -324,7 +324,7 @@ test('纹理模式：挂 multiply 层 + 浓度默认 0.49', async () => {
   )
 })
 
-test('背景模式：挂 z-index:-1 的垫底层 + 浓度默认 0.35 + 图不写 none（1.0.0-preview 调优）', async () => {
+test('背景模式：挂 z-index:-1 的垫底层 + 浓度默认 1 + 图不写 none', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
@@ -343,9 +343,9 @@ test('背景模式：挂 z-index:-1 的垫底层 + 浓度默认 0.35 + 图不写
   )
   assert.match(style, /z-index:2147483000;mix-blend-mode:multiply/, '纹理规则仍在（两种模式并存）')
 
-  assert.equal(api.status().opacity, 0.35, '背景模式默认浓度 0.35（1.0.0-preview 实机取值）')
+  assert.equal(api.status().opacity, 1, '背景模式默认浓度 1（固化的实机配置）')
   dom.advance(600)
-  assert.equal(layer.style.getPropertyValue('opacity'), '0.35')
+  assert.equal(layer.style.getPropertyValue('opacity'), '1')
 
   // 关键护栏：旧版 applyLayerBackground 只认 multiply → 背景模式会把图写成 none（什么都没有）
   assert.match(layer.style.getPropertyValue('background-image'), /bg\.png/, '背景模式下图必须写在层上')
@@ -788,7 +788,7 @@ test('背景模式：面板上有「薄纱」滑块（亮白纱/暗深纱），�
 
   const scrim = dom.document.querySelectorAll('[data-scrim-slider]')[0]
   assert.ok(scrim, '背景模式应有「薄纱」滑块')
-  assert.equal(scrim.value, '0.08', '默认 0.08（8% 薄纱）')
+  assert.equal(scrim.value, '0.6', '默认 0.6（60% 薄纱，固化实机配置）')
   // v0.6.2：下限本来就是 0，但步长 0.05 时"最细只能到 5%"；改成 0.01 后 1% 也够得着
   assert.equal(scrim.min, '0', '下限 0（= 完全不加纱）')
   assert.equal(scrim.step, '0.01', '步长 1%（v0.6.2 从 5% 降下来）')
@@ -869,7 +869,7 @@ test('背景模式：毛玻璃整套生效（0.4.0 起，与纹理共用参数�
   assert.equal(dom.body.classList.contains('__dshui-frost'), false, '关过毛玻璃后背景模式也不该再挂类')
 })
 
-test('DSH 面板独立模糊滑块（0.4.0）：独立变量 + 独立规则 + 可存档 + 旧档回落 13', async () => {
+test('DSH 面板独立模糊滑块（0.4.0）：独立变量 + 独立规则 + 可存档 + 旧档回落默认值', async () => {
   const dom = buildChatDom()
   // 一个 DSH 重命名窗（role=dialog）与一个下拉菜单（role=menu）
   const dlg = dom.document.createElement('div')
@@ -881,27 +881,27 @@ test('DSH 面板独立模糊滑块（0.4.0）：独立变量 + 独立规则 + �
   api.setMode('multiply')
   api.switcher()
 
-  // 样式表：DSH 面板的模糊走独立变量 --dsniang-frost-dsh-blur，默认 13px
+  // 样式表：DSH 面板的模糊走独立变量 --dsniang-frost-dsh-blur，默认 15px
   const css = styleTagOf(dom).textContent
   assert.match(
     css,
-    /body\.__dshui-frost \[role="dialog"\]\.__dshui-frost-panel,body\.__dshui-frost \[role="menu"\]\.__dshui-frost-panel\{backdrop-filter:blur\(var\(--dsniang-frost-dsh-blur,13px\)\) saturate\(1\.15\)!important;/,
+    /body\.__dshui-frost \[role="dialog"\]\.__dshui-frost-panel,body\.__dshui-frost \[role="menu"\]\.__dshui-frost-panel\{backdrop-filter:blur\(var\(--dsniang-frost-dsh-blur,15px\)\) saturate\(1\.15\)!important;/,
     'DSH 面板要有独立模糊规则（0.4.0）',
   )
-  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-dsh-blur'), '13px', '默认 13px')
-  assert.equal(api.status().frost.dshBlur, 13)
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-dsh-blur'), '15px', '默认 15px')
+  assert.equal(api.status().frost.dshBlur, 15)
 
   // 滑块：拖到 8px → 状态 + 变量 + 存档三处同步
   const slider = dom.document.querySelectorAll('[data-dsh-blur-slider]')[0]
   assert.ok(slider, '面板要有「DSH 面板模糊」滑块')
-  assert.equal(slider.value, '13')
+  assert.equal(slider.value, '15')
   slider.value = '8'
   slider._listeners.input[0]({ type: 'input', target: slider, stopPropagation() {} })
   assert.equal(api.status().frost.dshBlur, 8)
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-dsh-blur'), '8px')
   assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.frost.v3')).dshBlur, 8)
 
-  // 旧档（没有 dshBlur 字段）→ 回落默认 13，不炸
+  // 旧档（没有 dshBlur 字段）→ 回落默认 15，不炸
   const old = buildChatDom()
   old.window.localStorage.setItem(
     '__dshui.frost.v3',
@@ -910,7 +910,7 @@ test('DSH 面板独立模糊滑块（0.4.0）：独立变量 + 独立规则 + �
   old.window.localStorage.setItem('__dshui.mode', 'multiply')
   const two = runClient(old)
   await flush()
-  assert.equal(two.api.status().frost.dshBlur, 13, '旧档没有 dshBlur → 回落 13')
+  assert.equal(two.api.status().frost.dshBlur, 15, '旧档没有 dshBlur → 回落 15')
 })
 
 /** 造一个"我发的"气泡（中心落在父容器右半区 → isUserMessage 判为用户）。 */
@@ -1010,7 +1010,7 @@ test('背景模式：代码块与文件卡片也要气泡效果（0.6.0 贴玻�
   const css = styleTagOf(dom).textContent
   assert.match(
     css,
-    /body\.__dshui-frost \.__dshui-frost-chat\{background-image:none!important;background-color:color-mix\(in srgb,var\(--dsniang-chat-color,var\(--dsw-specific-code-bg,#f0f0f0\)\) var\(--dsniang-frost-bubble-mix,55%\),transparent\)!important;/,
+    /body\.__dshui-frost \.__dshui-frost-chat\{background-image:none!important;background-color:color-mix\(in srgb,var\(--dsniang-chat-color,var\(--dsw-specific-code-bg,#f0f0f0\)\) var\(--dsniang-frost-bubble-mix,35%\),transparent\)!important;/,
     '代码块/文件卡片的玻璃规则要和气泡同款（原色 + 气泡透明度）',
   )
   // 0.6.1 根因修复：外层卡片贴了玻璃，可内层各自又刷了一层不透明底 —— 玻璃被整块盖住，
@@ -1022,7 +1022,7 @@ test('背景模式：代码块与文件卡片也要气泡效果（0.6.0 贴玻�
   )
   assert.match(
     css,
-    /body\.__dshui-frost \.__dshui-frost-chat \[data-code-block-banner\]\{background:color-mix\(in srgb,var\(--dsniang-chat-color,var\(--dsw-alias-markdown-code-block,#f9fafb\)\) var\(--dsniang-frost-bubble-mix,60%\),transparent\)!important;backdrop-filter:blur\(var\(--dsniang-frost-bubble-blur,4px\)\) saturate\(1\.15\)!important;/,
+    /body\.__dshui-frost \.__dshui-frost-chat \[data-code-block-banner\]\{background:color-mix\(in srgb,var\(--dsniang-chat-color,var\(--dsw-alias-markdown-code-block,#f9fafb\)\) var\(--dsniang-frost-bubble-mix,35%\),transparent\)!important;backdrop-filter:blur\(var\(--dsniang-frost-bubble-blur,12px\)\) saturate\(1\.15\)!important;/,
     '顶部标题条要和卡片用同一套配方（用户要的"标签也一起生成气泡"）—— 两层透明叠加后约 80% 实，滚动时代码从下面过也不叠字',
   )
   assert.equal(/url\(/.test(css), false, '静态表永远不许出现 url(（回归哨兵）')
@@ -1112,8 +1112,8 @@ test('毛玻璃：糊输入卡片 + 用户气泡，不碰输入框本身；参�
   assert.equal(dom.bubble.classList.contains('__dshui-frost-surface'), false, '靠左的元素不是"我的气泡"，不糊')
   assert.ok(dom.body.classList.contains('__dshui-frost'), 'body 应带上毛玻璃开关类')
 
-  // 参数：默认 2px / 40%（1.0.0-preview 实机取值，出厂默认），可通过 API 调整并持久化
-  assert.equal(api.status().frost.blur, 2)
+  // 参数：默认 4px / 40%（固化的实机配置），可通过 API 调整并持久化
+  assert.equal(api.status().frost.blur, 4)
   assert.equal(api.status().frost.alpha, 0.4)
   assert.equal(api.status().frost.targets, 1, '这个桩里只有输入卡片一个表面')
   assert.match(api.setFrostBlur(22), /模糊 = 22px/)
@@ -1122,7 +1122,7 @@ test('毛玻璃：糊输入卡片 + 用户气泡，不碰输入框本身；参�
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-alpha'), '0.7')
   assert.deepEqual(
     JSON.parse(dom.window.localStorage.getItem('__dshui.frost.v3')),
-    { enabled: true, layered: true, blur: 22, alpha: 0.7, panelTop: 0.54, panelBottom: 0.87, bubbleFx: true, aiReplyFx: true, bubbleTransparency: 40, bubbleBlur: 4, bubbleColor: '#7cabfe', dshBlur: 13 },
+    { enabled: true, layered: true, blur: 22, alpha: 0.7, panelTop: 0.5, panelBottom: 0.83, bubbleFx: true, aiReplyFx: true, bubbleTransparency: 65, bubbleBlur: 12, bubbleColor: '#4d8efe', dshBlur: 15 },
     '毛玻璃参数应写入 localStorage（v3 键，v0.2.17 及更早的旧参数不再沿用）',
   )
 
@@ -1155,10 +1155,10 @@ test('毛玻璃：右侧（我发的）气泡也会被糊上', async () => {
   assert.equal(dom.bubble.classList.contains('__dshui-frost-surface'), false, '靠左的（助手）不糊')
   assert.equal(api.status().frost.targets, 2, '表面数 = 输入卡片 + 1 个我的气泡')
 
-  // 默认自选气泡色 #7cabfe 写到 body；切回「原色」后，气泡自身背景色落内联变量（方案 B）
+  // 默认自选气泡色 #4d8efe 写到 body；切回「原色」后，气泡自身背景色落内联变量（方案 B）
   assert.equal(
     dom.body.style.getPropertyValue('--dsniang-bubble-color'),
-    '#7cabfe',
+    '#4d8efe',
     '默认气泡颜色应落到 body 变量上',
   )
   api.switcher()
@@ -1317,17 +1317,17 @@ test('追加信息（flow-kind=steering）气泡也要有气泡视觉（0.8.25�
   assert.ok(dom.body.classList.contains('__dshui-bubblefx'), '纹理模式气泡视觉类应生效')
 })
 
-test('光标模糊（0.8.25）：默认 6px、面板滑块可调并持久化', async () => {
+test('光标模糊（0.8.25）：默认 4px、面板滑块可调并持久化', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
   api.setMode('multiply')
   dom.advance(600)
-  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px', '默认光标光晕 6px')
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '4px', '默认光标光晕 4px')
   api.switcher()
   const slider = dom.document.querySelector('[data-caret-blur-slider]')
   assert.ok(slider, '面板里应有光标模糊滑块')
-  assert.equal(slider.value, '6')
+  assert.equal(slider.value, '4')
   slider.value = '2'
   slider._listeners.input[0]({ type: 'input', target: slider, stopPropagation() {} })
   assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '2px')
@@ -1714,18 +1714,18 @@ test('扩展毛玻璃表面：问答窗口跟主表面同参数，二级面板�
   assert.ok(api.status().frost.extra >= 3, '扩展表面要计数（诊断可见）')
   assert.match(
     api.diagnose(),
-    /二级面板 2 个（20px · 白层 边54→87% 径向渐变 · 遮罩 16→34% 渐变）/,
+    /二级面板 2 个（20px · 白层 边50→83% 径向渐变 · 遮罩 16→34% 渐变）/,
     '诊断里要写清二级面板与遮罩的参数',
   )
 
-  // 样式表必须静态锁住作者定的值（模糊 20px + 白层竖向渐变 54→87% + 遮罩径向渐变 16→34%）
+  // 样式表必须静态锁住固化默认值（模糊 20px + 白层径向渐变 50→83% + 遮罩径向渐变 16→34%）
   const css = styleTagOf(dom).textContent
   assert.match(css, /body\.__dshui-frost \.__dshui-frost-panel\{/)
   assert.match(css, /blur\(var\(--dsniang-frost-panel-blur,20px\)\)/)
   // 底色必须被简写一起重置成透明：否则渐变叠在实心底色上，两端差不到 1.5%（等于白做）
   assert.match(css, /__dshui-frost-panel\{background:radial-gradient\(ellipse at 50% 50%,/)
-  assert.match(css, /var\(--dsniang-frost-panel-center,var\(--dsniang-frost-panel-bottom,0\.87\)\)\) 0%/)
-  assert.match(css, /var\(--dsniang-frost-panel-edge,var\(--dsniang-frost-panel-top,0\.54\)\)\) 100%\)!important/)
+  assert.match(css, /var\(--dsniang-frost-panel-center,var\(--dsniang-frost-panel-bottom,0\.83\)\)\) 0%/)
+  assert.match(css, /var\(--dsniang-frost-panel-edge,var\(--dsniang-frost-panel-top,0\.5\)\)\) 100%\)!important/)
   // 全屏变暗遮罩：每个 mask 类都必须带 body 开关前缀（不带前缀的会变成全局规则）
   assert.match(css, /body\.__dshui-frost \.dshwv-usage-mask,body\.__dshui-frost \.dshwv-resmask/)
   // 0.3.1 起：DSH 自己的全屏遮罩（DropOverlay）也进同一个名单（渐变 + 抬层级）
@@ -1740,13 +1740,13 @@ test('扩展毛玻璃表面：问答窗口跟主表面同参数，二级面板�
   assert.match(css, /var\(--dsniang-panel-mask-edge,0\.34\)\) 100%\)!important;/)
   // 用户气泡**单独一套白层**（v0.2.38）：默认 62% —— 太低时"气泡形状会消失"（用户实测）
   // 气泡（v0.2.39，用户选的方案 B；v0.2.40 加透明度/颜色/模糊三旋钮）：**保留气泡自己的颜色**，
-  // 只调透明度；兜底 60% = 100 - 默认透明度 40
+  // 只调透明度；兜底 35% = 100 - 默认透明度 65
   assert.match(
     css,
-    /background-color:color-mix\(in srgb,var\(--dsniang-bubble-color,var\(--dsw-specific-bubble,#e8f0fe\)\) var\(--dsniang-frost-bubble-mix,60%\),transparent\)!important;/,
+    /background-color:color-mix\(in srgb,var\(--dsniang-bubble-color,var\(--dsw-specific-bubble,#e8f0fe\)\) var\(--dsniang-frost-bubble-mix,35%\),transparent\)!important;/,
   )
-  // 气泡模糊：独立一档，兜底 4px
-  assert.match(css, /backdrop-filter:blur\(var\(--dsniang-frost-bubble-blur,4px\)\) saturate\(1\.15\)!important;/)
+  // 气泡模糊：独立一档，兜底 12px
+  assert.match(css, /backdrop-filter:blur\(var\(--dsniang-frost-bubble-blur,12px\)\) saturate\(1\.15\)!important;/)
   // 层级（v0.2.37）：二级窗口与遮罩必须抬到**壁纸层（z-index 2147483000）之上**，
   // 于是绘制顺序 = 背景图/UI → 变暗 → 二级窗口，面板的玻璃才糊得到壁纸。
   assert.match(css, /__dshui-frost-panel\{[^}]*z-index:2147483010!important;/)
@@ -1758,9 +1758,9 @@ test('扩展毛玻璃表面：问答窗口跟主表面同参数，二级面板�
     '主表面不许被抬高（panel/mask 才抬）',
   )
   assert.equal(api.status().frost.panelBlur, 20)
-  assert.equal(api.status().frost.panelAlpha, 0.705, '名义白层 = 渐变两端中值')
-  assert.equal(api.status().frost.panelAlphaTop, 0.54)
-  assert.equal(api.status().frost.panelAlphaBottom, 0.87)
+  assert.equal(api.status().frost.panelAlpha, 0.665, '名义白层 = 渐变两端中值')
+  assert.equal(api.status().frost.panelAlphaTop, 0.5)
+  assert.equal(api.status().frost.panelAlphaBottom, 0.83)
   assert.equal(api.status().frost.panelMaskCenter, 0.16)
   assert.equal(api.status().frost.panelMaskEdge, 0.34)
 
@@ -1804,7 +1804,7 @@ test('视觉更新（0.9）：玻璃径向渐变内透外亮 + 外阴影；思�
   assert.ok(css.includes('#__dshui-caret{position:fixed;display:none;width:8px;min-width:2px;height:18px;box-sizing:border-box;background:color-mix(in srgb,var(--dshui-caret-color,#3964fe) var(--dshui-caret-alpha,55%),transparent)'), '光标是半透明主题色方块')
   assert.ok(css.includes('border:1px solid color-mix(in srgb,var(--dshui-caret-color,#3964fe) 70%,transparent)'), '光标有细边框')
   assert.ok(css.includes('border-radius:2px;z-index:2147483004'), '光标 2px 圆角')
-  assert.ok(css.includes('backdrop-filter:blur(calc(var(--dshui-caret-blur,6px) * .2)) saturate(1.2)'), '光标带背景模糊（随模糊滑块）')
+  assert.ok(css.includes('backdrop-filter:blur(calc(var(--dshui-caret-blur,4px) * .2)) saturate(1.2)'), '光标带背景模糊（随模糊滑块）')
   assert.match(css, /@keyframes __dshui-caret-blink\{50%\{opacity:0;\}\}/)
   // 白层变量：名义 0.4；径向仍「内透 0.22 → 外亮 0.4」
   dom.advance(600)
@@ -1869,7 +1869,7 @@ test('纹理模式 AI 思考过程视效（0.8.5）：默认开、语义选择�
   assert.ok(css.includes('animation-play-state:paused'), '失焦/减弱动态时暂停')
   // 输入框玻璃加强：更强高光/投影 + 更实的模糊
   assert.ok(css.includes('rgba(255,255,255,.50) 0%,rgba(255,255,255,0) 72%'), '输入框顶部高光更强')
-  assert.ok(css.includes('calc(var(--dsniang-frost-blur,2px) + 2px)'), '输入框模糊额外 +2px')
+  assert.ok(css.includes('calc(var(--dsniang-frost-blur,4px) + 2px)'), '输入框模糊额外 +2px')
   // 动效总开关默认开：应自带 motion-on 类；API 关闭/打开可切换
   assert.equal(dom.body.classList.contains('__dshui-motion-on'), true, '默认动效开')
   api.setMotion(false)
@@ -1947,7 +1947,7 @@ test('浅色纸白底不误判（0.8.13）：paper-white token 下仍是浅色�
   await flush()
   assert.equal(api.status().theme, 'light', 'paper-white 浅色不能被判成深色')
   assert.equal(api.status().image, 'deepseek 4k.png', '浅色应使用浅色壁纸')
-  assert.equal(api.status().opacity, 0.49, '浅色纹理浓度仍是 0.49')
+  assert.equal(api.status().opacity, 0.65, '浅色纹理浓度默认 0.65')
 })
 
 test('深色属性检测（0.8.8）：body[data-ds-dark-theme] 存在时启动即用暗夜壁纸，图片栏只有 1 张', async () => {
@@ -2077,19 +2077,19 @@ test('面板白层滑块：拖动即时生效、写进存档、刷新后读回�
   const top = dom.document.querySelectorAll('[data-panel-top-slider]')[0]
   const bottom = dom.document.querySelectorAll('[data-panel-bottom-slider]')[0]
   assert.ok(top && bottom, '纹理模式下应有两个面板白层滑块')
-  assert.equal(top.value, '0.54', '默认边缘 0.54')
-  assert.equal(bottom.value, '0.87', '默认内部 0.87')
+  assert.equal(top.value, '0.5', '默认边缘 0.5')
+  assert.equal(bottom.value, '0.83', '默认内部 0.83')
   assert.equal(top.min, '0.1', '下限 0.1（v0.6.2 从 0.3 降下来：范围不该替用户做决定，默认值没动）')
   assert.equal(top.max, '1')
 
-  // 气泡透明度（v0.2.40）：0 = 不透明（DSH 原样），100 = 全透明；默认 40%
+  // 气泡透明度（v0.2.40）：0 = 不透明（DSH 原样），100 = 全透明；默认 65%
   const bubbleT = dom.document.querySelectorAll('[data-bubble-transparency-slider]')[0]
   assert.ok(bubbleT, '应有「气泡透明度」滑块')
-  assert.equal(bubbleT.value, '40', '气泡透明度默认 40%')
+  assert.equal(bubbleT.value, '65', '气泡透明度默认 65%')
   assert.equal(bubbleT.min, '0', '下限 0%（= 不透明 / DSH 原样）')
   assert.equal(bubbleT.max, '100', '上限 100%（= 全透明）')
-  // 透明度 40 → 落到 CSS 的是"颜色保留百分比" 60
-  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '60%')
+  // 透明度 65 → 落到 CSS 的是"颜色保留百分比" 35
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '35%')
   bubbleT.value = '80'
   bubbleT._listeners.input[0]({ type: 'input', target: bubbleT, stopPropagation() {} })
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '20%', '透明度 80 → 保留 20')
@@ -2112,11 +2112,11 @@ test('面板白层滑块：拖动即时生效、写进存档、刷新后读回�
   bubbleT.value = '40'
   bubbleT._listeners.input[0]({ type: 'input', target: bubbleT, stopPropagation() {} })
 
-  // 气泡模糊（v0.2.40）：独立于主表面模糊，默认 4px
+  // 气泡模糊（v0.2.40）：独立于主表面模糊，默认 12px
   const bubbleBlur = dom.document.querySelectorAll('[data-bubble-blur-slider]')[0]
   assert.ok(bubbleBlur, '应有「气泡模糊」滑块')
-  assert.equal(bubbleBlur.value, '4', '气泡模糊默认 4px')
-  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-blur'), '4px')
+  assert.equal(bubbleBlur.value, '12', '气泡模糊默认 12px')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-blur'), '12px')
   bubbleBlur.value = '20'
   bubbleBlur._listeners.input[0]({ type: 'input', target: bubbleBlur, stopPropagation() {} })
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-blur'), '20px')
@@ -2164,8 +2164,8 @@ test('面板白层滑块：拖动即时生效、写进存档、刷新后读回�
   )
 
   // 默认值已经落到 <body> 的 CSS 变量上（样式表一个字都不动）
-  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-top'), '0.54')
-  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-bottom'), '0.87')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-top'), '0.5')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-bottom'), '0.83')
   const cssBefore = styleTagOf(dom).textContent
 
   // 拖到 0.62 / 0.40（= 背后的内容会真的透出来）
@@ -2279,8 +2279,8 @@ test('气泡参数迁移：v0.2.39 的 bubbleMix（颜色保留 %）等价换算
   await flush()
   api.setMode('multiply')
   assert.equal(api.status().frost.bubbleTransparency, 40, '旧档 mix=60 → 透明度 40（等价换算）')
-  assert.equal(api.status().frost.bubbleBlur, 4, '新字段回落默认 4px')
-  assert.equal(api.status().frost.bubbleColor, '#7cabfe', '新字段回落默认 #7cabfe')
+  assert.equal(api.status().frost.bubbleBlur, 12, '新字段回落默认 12px')
+  assert.equal(api.status().frost.bubbleColor, '#4d8efe', '新字段回落默认 #4d8efe')
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '60%', 'CSS 侧仍是 60% 保留')
 })
 
@@ -2292,9 +2292,9 @@ test('一次性迁移：低于出厂默认的旧模糊 / 白层只提一次（�
   first.window.localStorage.setItem(key, legacy)
   const one = runClient(first)
   await flush()
-  assert.equal(one.api.status().frost.blur, 2, '模糊 1px（低于出厂默认）→ 提到出厂默认')
+  assert.equal(one.api.status().frost.blur, 4, '模糊 1px（低于出厂默认）→ 提到出厂默认 4px')
   assert.equal(one.api.status().frost.alpha, 0.4, '白层 15%（低于出厂默认）→ 提到出厂默认（0.4）')
-  assert.equal(JSON.parse(first.window.localStorage.getItem(key)).blur, 2, '迁移结果要落盘')
+  assert.equal(JSON.parse(first.window.localStorage.getItem(key)).blur, 4, '迁移结果要落盘')
   assert.equal(first.window.localStorage.getItem('__dshui.glass.v1'), '1', '迁移标记只写一次')
 
   // 比默认更"重"的口味原样保留（迁移只升不降）
@@ -2468,8 +2468,8 @@ test('图片切换：候选来自宿主，切图只换 URL 不刷新页面', asy
   )
   const layer1MidOpacity = Number(layerOf(dom).style.getPropertyValue('opacity'))
   const layer2MidOpacity = Number(layer2.style.getPropertyValue('opacity'))
-  assert.ok(layer1MidOpacity >= 0 && layer1MidOpacity < 0.49, '旧图层应正在淡出，实际 ' + layer1MidOpacity)
-  assert.ok(layer2MidOpacity > 0 && layer2MidOpacity < 0.49, '新图层应正在淡入，实际 ' + layer2MidOpacity)
+  assert.ok(layer1MidOpacity >= 0 && layer1MidOpacity < 0.65, '旧图层应正在淡出，实际 ' + layer1MidOpacity)
+  assert.ok(layer2MidOpacity > 0 && layer2MidOpacity < 0.65, '新图层应正在淡入，实际 ' + layer2MidOpacity)
 
   // 淡化完成：收尾是"把第二层扶正为主层"，全程不改位图（改全屏位图会重新栅格化，
   // 万一那一帧新位图还没就绪就是整屏背景消失一下 = 用户看到的白光）
@@ -2482,7 +2482,7 @@ test('图片切换：候选来自宿主，切图只换 URL 不刷新页面', asy
     /img=deepseek%20/,
     '主层从淡化开始就画着新图，位图未被改写',
   )
-  assert.equal(layerOf(dom).style.getPropertyValue('opacity'), '0.49', '完成后内联浓度应钉回目标')
+  assert.equal(layerOf(dom).style.getPropertyValue('opacity'), '0.65', '完成后内联浓度应钉回目标')
 })
 
 test('切换模式淡入淡出：关闭→纹理 层淡入，纹理→关闭 先淡出再卸载', async () => {
@@ -2509,7 +2509,7 @@ test('切换模式淡入淡出：关闭→纹理 层淡入，纹理→关闭 先
   dom.advance(600)
   assert.equal(api.status().transition.frostAnimating, false, '补间应已结束')
   assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-alpha'), '0.4', '白层参数应淡入到目标')
-  assert.equal(layer.style.getPropertyValue('opacity'), '0.49', '补间完成后浓度钉在层内联样式上')
+  assert.equal(layer.style.getPropertyValue('opacity'), '0.65', '补间完成后浓度钉在层内联样式上')
   assert.equal(layer.style.getPropertyValue('transition'), '', '补间完成后内联过渡应清除（重新武装 CSS 过渡）')
 
   // 纹理 → 关闭：先整体淡出（层还在、处于透明态），动画结束才真正卸载
@@ -2590,7 +2590,7 @@ test('setScrim()：白色薄纱写进背景图叠层，可调可关', async () =
   api.setMode('multiply')
 
   const layerBg = () => String(layerOf(dom).style.getPropertyValue('background-image'))
-  assert.equal(api.status().scrim, 0.08)
+  assert.equal(api.status().scrim, 0.6)
   assert.match(layerBg(), /url\(/, '薄纱与图都在层的内联背景上')
 
   assert.match(api.setScrim(0.2), /薄纱强度 = 0\.2/)
@@ -2816,7 +2816,7 @@ test('切换器面板：关闭 / 静态（纹理|背景）+ 浓度滑块，操�
   assert.ok(frostSlider, '应有模糊滑块')
   assert.ok(frostAlpha, '应有雾度滑块')
   assert.equal(frostToggle.textContent, '毛玻璃：开', '默认应为开')
-  assert.equal(frostSlider.value, '2', '默认模糊 2px（作者实机取值）')
+  assert.equal(frostSlider.value, '4', '默认模糊 4px（固化实机配置）')
   assert.equal(frostAlpha.value, '0.4', '默认白层 0.4（1.0.0-preview 实机取值）')
   assert.equal(
     dom.document.querySelectorAll('[data-frost-layer-toggle]').length,
@@ -2914,6 +2914,34 @@ test('恢复默认设置（0.8.48）：首次启动快照当前参数，可一�
   assert.equal(api.restoreDefaults(), true, '恢复应成功')
   assert.equal(dom.window.localStorage.getItem('__dshui.mode'), 'backdrop', '恢复默认后模式回到快照值')
   assert.equal(dom.window.localStorage.getItem('__dshui.custom.test'), 'abc', '恢复默认后其它参数也回到快照值')
+})
+
+test('恢复默认快照（v1.2.3）：版本升级时刷新为当前配置，同版本重启不覆盖', async () => {
+  const old = buildChatDom()
+  old.window.localStorage.setItem(
+    '__dshui.defaults.v1',
+    JSON.stringify({ at: 1, version: '1.2.2', items: { '__dshui.mode': 'off', '__dshui.scrim': '0.1' } }),
+  )
+  old.window.localStorage.setItem('__dshui.mode', 'backdrop')
+  old.window.localStorage.setItem('__dshui.scrim', '0.6')
+  old.window.localStorage.setItem('__dshui.splash.v1', JSON.stringify({ enabled: true, contrast: 2.2, fontContrast: 0.35 }))
+  const first = runClient(old, { splash: true })
+  await flush()
+  const raw = JSON.parse(old.window.localStorage.getItem('__dshui.defaults.v1'))
+  assert.equal(raw.version, '1.2.3', '旧版本快照应升级为当前版本')
+  assert.equal(raw.items['__dshui.mode'], 'backdrop', '升级快照应记录当前模式')
+  assert.equal(raw.items['__dshui.scrim'], '0.6', '升级快照应记录当前薄纱')
+  assert.equal(raw.items['__dshui.splash.v1'], JSON.stringify({ enabled: true, contrast: 2.2, fontContrast: 0.35 }), '升级快照应记录当前开屏配置')
+
+  const same = buildChatDom()
+  const kept = JSON.stringify({ at: 2, version: '1.2.3', items: { '__dshui.mode': 'multiply' } })
+  same.window.localStorage.setItem('__dshui.defaults.v1', kept)
+  same.window.localStorage.setItem('__dshui.mode', 'backdrop')
+  runClient(same, { splash: true })
+  await flush()
+  assert.equal(same.window.localStorage.getItem('__dshui.defaults.v1'), kept, '同版本已有快照不应被重启覆盖')
+  assert.equal(first.api.status().splash.contrast, 2.2)
+  assert.equal(first.api.status().splash.fontContrast, 0.35)
 })
 
 test('切换器面板：点它不会触发背景恢复', async () => {
@@ -3211,8 +3239,8 @@ test('开屏动画面板与配置：已移除无音频的死音效开关，保�
     ['fit', 'scramble'].indexOf(splashCfgOf(dom).titleMode) !== -1,
     '每次播放应随机选 fit / scramble',
   )
-  assert.equal(splashCfgOf(dom).contrast, 1, '默认应传虎鲸对比度 1（100%）')
-  assert.equal(splashCfgOf(dom).fontContrast, 1, '默认应传字体对比度 1（100%）')
+  assert.equal(splashCfgOf(dom).contrast, 2.2, '默认应传虎鲸对比度 2.2（220%）')
+  assert.equal(splashCfgOf(dom).fontContrast, 0.35, '默认应传字体对比度 0.35（35%）')
   assert.doesNotMatch(api.diagnose(), /音效开/, '神经网 V2 无音频引擎，诊断文案不应误报音效开')
   // 打开面板确认已移除死开关 [data-splash-sound-toggle]
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
@@ -3308,9 +3336,9 @@ test('虎鲸对比度：面板滑块实时作用于当前开屏、持久化，�
   assert.equal(slider.min, '0.2')
   assert.equal(slider.max, '2.2')
   assert.equal(slider.step, '0.05')
-  assert.equal(slider.value, '1')
+  assert.equal(slider.value, '2.2')
   const out = panel.querySelector('.__dshui-splash-contrast-value')
-  assert.equal(out.textContent, '100%')
+  assert.equal(out.textContent, '220%')
 
   // 正在播放的 iframe 支持热更新：滑块输入直接调用其 setContrast。
   api.splash.replay()
@@ -3352,9 +3380,9 @@ test('字体对比度：独立于虎鲸滑块，实时热更新字标、持久�
   assert.equal(slider.min, '0.2')
   assert.equal(slider.max, '2.2')
   assert.equal(slider.step, '0.05')
-  assert.equal(slider.value, '1', '当前字标样式应为 100%')
+  assert.equal(slider.value, '0.35', '字体对比度默认应为 35%')
   const out = panel.querySelector('.__dshui-splash-font-contrast-value')
-  assert.equal(out.textContent, '100%')
+  assert.equal(out.textContent, '35%')
 
   api.splash.replay()
   await flush()
@@ -3366,7 +3394,7 @@ test('字体对比度：独立于虎鲸滑块，实时热更新字标、持久�
   assert.equal(liveFont, 1.55, '字体滑块应实时写入当前开屏 iframe')
   assert.equal(out.textContent, '155%')
   assert.equal(api.status().splash.fontContrast, 1.55)
-  assert.equal(api.status().splash.contrast, 1, '改字体对比度不应影响虎鲸对比度')
+  assert.equal(api.status().splash.contrast, 2.2, '改字体对比度不应影响虎鲸对比度')
   assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1')).fontContrast, 1.55, '字体对比度应独立持久化')
 
   assert.equal(api.splash.setFontContrast(9), 2.2, '字体对比度应钳制到最大值')
@@ -3698,21 +3726,21 @@ test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一
   await flush()
 
   const st = api.status()
-  assert.equal(st.version, '1.2.2')
+  assert.equal(st.version, '1.2.3')
   assert.equal(st.modeGroup, 'static')
   assert.equal(st.mode, 'backdrop')
-  assert.equal(st.opacity, 0.35)
-  assert.equal(st.scrim, 0.08)
-  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px')
+  assert.equal(st.opacity, 1)
+  assert.equal(st.scrim, 0.6)
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '4px')
   assert.equal(st.motion.enabled, true)
-  assert.equal(st.frost.blur, 2)
+  assert.equal(st.frost.blur, 4)
   assert.equal(st.frost.alpha, 0.4)
-  assert.equal(st.frost.panelAlphaTop, 0.54)
-  assert.equal(st.frost.panelAlphaBottom, 0.87)
-  assert.equal(st.frost.bubbleTransparency, 40)
-  assert.equal(st.frost.bubbleBlur, 4)
-  assert.equal(st.frost.bubbleColor, '#7cabfe')
-  assert.equal(st.frost.dshBlur, 13)
+  assert.equal(st.frost.panelAlphaTop, 0.5)
+  assert.equal(st.frost.panelAlphaBottom, 0.83)
+  assert.equal(st.frost.bubbleTransparency, 65)
+  assert.equal(st.frost.bubbleBlur, 12)
+  assert.equal(st.frost.bubbleColor, '#4d8efe')
+  assert.equal(st.frost.dshBlur, 15)
 
   const css = styleTagOf(dom).textContent
   assert.ok(css.includes('--dsw-alias-interactive-bg-hover-solid:rgba(38,49,72,.08)'), '浅色实心悬停应统一为半透墨灰')
@@ -3736,7 +3764,7 @@ test('1.0.3：实机参数默认值、可反向关掉与按钮悬停深浅统一
   await flush()
   assert.equal(re.api.status().scrim, 0, '显式存 0 的薄纱不应回退 0.08')
   assert.equal(re.api.status().motion.enabled, false, '显式存 false 的动效不应被默认 true 盖回')
-  assert.equal(re.api.status().frost.bubbleColor, '', '显式存 原色 "" 的气泡颜色不应被 #7cabfe 盖回')
+  assert.equal(re.api.status().frost.bubbleColor, '', '显式存 原色 "" 的气泡颜色不应被默认色盖回')
 })
 
 test('1.0.0-preview：ImageLightbox 图片预览弹层不被 mask 反盖，原图保持全彩/高清', async () => {
@@ -3865,7 +3893,7 @@ test('1.0.0-preview：从关闭切回静态模式后方块光标与思维链监�
   await flush()
 
   assert.equal(dom.body.classList.contains('__dshui-caret-on'), true, '初始应启用方块光标')
-  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px')
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '4px')
   assert.ok(dom.document.getElementById('__dshui-caret') !== null, '初始应创建 #__dshui-caret')
 
   // 切换到关闭并走完卸载淡出：unbindCaretOverlay + stopAiThinkingWatch 会被执行
@@ -3880,7 +3908,7 @@ test('1.0.0-preview：从关闭切回静态模式后方块光标与思维链监�
   dom.advance(50)
   await flush()
   assert.equal(dom.body.classList.contains('__dshui-caret-on'), true, '从关闭切回静态必须重绑方块光标')
-  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '6px', '重绑后应恢复 --dshui-caret-blur')
+  assert.equal(dom.body.style.getPropertyValue('--dshui-caret-blur'), '4px', '重绑后应恢复 --dshui-caret-blur')
   const caret = dom.document.getElementById('__dshui-caret')
   assert.ok(caret !== null, '应重新创建 #__dshui-caret')
   assert.equal(caret.style.display, 'block', '聚焦输入框时方块光标必须立刻显示')
@@ -3986,7 +4014,7 @@ test('1.0.0-preview：控制面板分区与毛玻璃视效同步（胶囊与面�
   assert.ok(box.querySelector('[data-section="mode"]'), '应有「模式与壁纸」分区')
   assert.ok(box.querySelector('[data-section="system"]'), '应有「开屏与系统」分区')
   assert.ok(box.querySelector('[data-section="frost"]'), '应有「毛玻璃与对话视效」分区')
-  assert.ok(String(box.style.getPropertyValue('backdrop-filter')).includes('blur(13px)'), '面板自身应应用 DSH 面板模糊')
+  assert.ok(String(box.style.getPropertyValue('backdrop-filter')).includes('blur(15px)'), '面板自身应应用 DSH 面板模糊')
 
   const frostToggle = box.querySelector('[data-frost-toggle]')
   frostToggle._listeners.click[0]({ type: 'click', target: frostToggle, stopPropagation() {} })
@@ -4690,6 +4718,7 @@ test('开屏 Whale V3：覆盖层与新首页底色一致、内嵌官方无损�
   )
   assert.ok(splashHtml.includes('.wordmark-sheen.run{'), '光影改由独立 run 类显式控制，避免重播时留在结束态')
   assert.ok(splashHtml.includes('@keyframes wm-sheen{'), '应定义划过商标的一次性光影关键帧')
+  assert.ok(splashHtml.includes('contrast: 2.2, fontContrast: 0.35'), '开屏页内置默认对比度应与面板默认一致（虎鲸 220% / 字体 35%）')
   assert.ok(splashHtml.includes('animation:wm-sheen 1.45s cubic-bezier(.22,.61,.36,1) .62s both'), '光影应在字标淡入后从左向右扫过一次')
   assert.ok(splashHtml.includes('mix-blend-mode:screen'), '高光层应以滤色方式叠亮深色与蓝色描边')
   assert.ok(splashHtml.includes('void sheenEl.offsetWidth;'), '重播前应强制回流复位 CSS 动画')

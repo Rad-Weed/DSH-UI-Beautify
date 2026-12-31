@@ -209,7 +209,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   'use strict';
 
   var EXT = window.__DSH_STARTUP__ || {};
-  var C = { theme: 'auto', speed: 1, stayPreview: false, allowSkip: true, contrast: 1, fontContrast: 1 };
+  var C = { theme: 'auto', speed: 1, stayPreview: false, allowSkip: true, contrast: 2.2, fontContrast: 0.35 };
   for (var key in EXT) {
     if (Object.prototype.hasOwnProperty.call(EXT, key)) C[key] = EXT[key];
   }
@@ -218,9 +218,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   try { standalone = window.parent === window; } catch (err) {}
   if (EXT.stayPreview === undefined) C.stayPreview = standalone;
   var CONTRAST_MIN = 0.2, CONTRAST_MAX = 2.2, BASE_LIGHT = 0.42, BASE_DARK = 0.34;
-  function normalizeContrast(value) {
+  var CONTRAST_DEFAULT = 2.2, FONT_CONTRAST_DEFAULT = 0.35;
+  function normalizeContrast(value, fallback) {
     var n = Number(value);
-    if (!isFinite(n)) return 1;
+    if (!isFinite(n)) return fallback;
     return Math.min(CONTRAST_MAX, Math.max(CONTRAST_MIN, n));
   }
   if (EXT.contrast === undefined && standalone) {
@@ -235,8 +236,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
       if (savedFontContrast !== null) C.fontContrast = savedFontContrast;
     } catch (err) {}
   }
-  C.contrast = normalizeContrast(C.contrast);
-  C.fontContrast = normalizeContrast(C.fontContrast);
+  C.contrast = normalizeContrast(C.contrast, CONTRAST_DEFAULT);
+  C.fontContrast = normalizeContrast(C.fontContrast, FONT_CONTRAST_DEFAULT);
   window.__DSH_STARTUP_CFG__ = C;
 
   var ATLAS = { width: 192, height: 108, columns: 12, frames: 137 };
@@ -303,7 +304,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     if (tuneFontOut) tuneFontOut.textContent = fontPercent;
   }
   function setContrast(value, persist) {
-    C.contrast = normalizeContrast(value);
+    C.contrast = normalizeContrast(value, CONTRAST_DEFAULT);
     window.__DSH_STARTUP_CFG__.contrast = C.contrast;
     paintTheme();
     updateTuner();
@@ -313,7 +314,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     return C.contrast;
   }
   function setFontContrast(value, persist) {
-    C.fontContrast = normalizeContrast(value);
+    C.fontContrast = normalizeContrast(value, FONT_CONTRAST_DEFAULT);
     window.__DSH_STARTUP_CFG__.fontContrast = C.fontContrast;
     paintTheme();
     updateTuner();
