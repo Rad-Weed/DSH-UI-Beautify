@@ -1984,9 +1984,11 @@ test('深色属性检测（0.8.8）：body[data-ds-dark-theme] 存在时启动�
   api.switcher()
   const modeBtn = dom.document.querySelector('[data-mode-button="multiply"]')
   assert.ok(modeBtn, '应有纹理模式按钮')
-  assert.equal(modeBtn.style.getPropertyValue('color'), '#111111', '深色激活按钮应为黑字（白底）')
-  assert.equal(modeBtn.style.getPropertyValue('background'), '#f5f7fa', '深色激活按钮应为白底')
+  assert.equal(modeBtn.style.getPropertyValue('color'), '#111111', '深色激活按钮应为黑字（深色主题下透镜是白底）')
+  assert.equal(modeBtn.style.getPropertyValue('background'), 'transparent', '分段按钮本身透明，白底由滑动透镜负责')
   assert.ok(String(modeBtn.style.getPropertyValue('transition')).includes('background-color'), '按钮颜色应带过渡')
+  const darkModeSeg = dom.document.querySelector('[data-seg-group="modeGroup"]')
+  assert.ok(darkModeSeg && darkModeSeg.querySelector('.__dshui-seg-lens'), '深色主题下模式组也应有滑动透镜')
   const switcherBox = dom.document.getElementById('__dshui-switcher')
   assert.ok(switcherBox && String(switcherBox.style.getPropertyValue('transition')).includes('background-color'), '面板颜色应带过渡')
   const darkButtons = dom.document.querySelectorAll('[data-image-button]')
@@ -4870,6 +4872,10 @@ test('方案 A 平铺菜单：悬浮下钻菜单行挂载左侧镜像面板，�
 
   const mirror = dom.document.getElementById('__dshui-cascade-mirror')
   assert.ok(mirror, '悬浮下钻行后应挂载左侧镜像一级面板')
+  assert.equal(mirror.classList.contains('__dshui-cascade-enter'), true, '镜像面板应挂方向入场类')
+  const mirrorRows = mirror.querySelectorAll('[data-cascade-row]')
+  assert.equal(mirrorRows[0].style.getPropertyValue('--dshui-i'), '0', '首行错峰序号 0')
+  assert.equal(mirrorRows[1].style.getPropertyValue('--dshui-i'), '1', '第二行错峰序号 1（18ms 步进）')
   assert.equal(clickedRow, '模型', '应触发真实点击打开二级页')
   assert.equal(surface.getAttribute('data-dshui-cascade-side'), '1', '真实二级面板应被定位到侧边')
   assert.equal(api.status().cascadeMenu.active, true)
@@ -5683,4 +5689,192 @@ test('v1.2.3-rc.1 思维链 Think 行（ReasoningRow）：展开/收起 410ms �
   const evOff = makeClick()
   dom.document.dispatchEvent(evOff)
   assert.equal(evOff.defaultPrevented, undefined, '关闭 AI 思考过程视效后不接管')
+})
+
+
+test('v1.2.3-rc.1 分段透镜：模式组包成透镜容器，切换重建后选中态与透镜随行', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const css = styleTagOf(dom).textContent
+  assert.ok(css.includes('.__dshui-seg{position:relative;display:inline-flex'), '分段容器样式应在')
+  assert.ok(css.includes('.__dshui-seg-lens{position:absolute;left:0;top:0;z-index:0;'), '透镜样式应在')
+  assert.ok(css.includes('button.__dshui-seg-btn{z-index:1;border-color:transparent!important;background:transparent!important;}'), '分段按钮应透明，高亮由透镜负责')
+  assert.ok(css.includes('@keyframes __dshui-pick-arrive'), '壁纸选中落位关键帧应在')
+
+  let box = api.switcher()
+  let groupRow = box.querySelector('[data-seg-group="modeGroup"]')
+  assert.ok(groupRow && groupRow.className.includes('__dshui-seg'), '关闭|静态 应包在分段容器里')
+  let lens = groupRow.querySelector('.__dshui-seg-lens')
+  assert.ok(lens, '应有透镜元素')
+  assert.ok(lens.classList.contains('__dshui-seg-lens-ready'), '首次摆放后透镜应可见')
+  // 初始可能是「关闭」也可能是「静态」（默认模式 backdrop）：先点回关闭，确保从 off 起步
+  let active = groupRow.querySelector('[data-dshui-seg-active="1"]')
+  assert.ok(active, '应有一个选中项')
+  if (active.getAttribute('data-mode-group') !== 'off') {
+    const offBtn0 = groupRow.querySelectorAll('[data-mode-group]').find((b) => b.getAttribute('data-mode-group') === 'off')
+    offBtn0._listeners.click[0]({ type: 'click', target: offBtn0, stopPropagation() {} })
+    box = dom.document.getElementById('__dshui-switcher')
+    groupRow = box.querySelector('[data-seg-group="modeGroup"]')
+    active = groupRow.querySelector('[data-dshui-seg-active="1"]')
+    assert.equal(active.getAttribute('data-mode-group'), 'off', '点关闭后应选中关闭')
+  }
+
+  // 切到「静态」：重建后的模式组透镜跟到静态，并出现 纹理|背景 分段组
+  const staticBtn = groupRow.querySelectorAll('[data-mode-group]').find((b) => b.getAttribute('data-mode-group') === 'static')
+  staticBtn._listeners.click[0]({ type: 'click', target: staticBtn, stopPropagation() {} })
+  const box2 = dom.document.getElementById('__dshui-switcher')
+  const groupRow2 = box2.querySelector('[data-seg-group="modeGroup"]')
+  assert.equal(groupRow2.querySelector('[data-dshui-seg-active="1"]').getAttribute('data-mode-group'), 'static', '重建后静态按钮成为选中')
+  assert.ok(groupRow2.querySelector('.__dshui-seg-lens'), '重建后模式组透镜仍在')
+  const modeRow = box2.querySelector('[data-seg-group="mode"]')
+  assert.ok(modeRow && modeRow.querySelector('.__dshui-seg-lens'), '纹理|背景 也应是带透镜的分段组')
+  const modeActive = modeRow.querySelector('[data-dshui-seg-active="1"]')
+  assert.ok(modeActive && modeActive.getAttribute('data-dshui-seg-key'), '静态分组应有选中项')
+  assert.equal(modeActive.getAttribute('data-dshui-active'), '1', '选中态仍带 data-dshui-active（沿用面板激活语义）')
+})
+
+test('v1.2.3-rc.1 滑块反馈：轨道填充变量随值更新，thumb/数值标签反馈样式在位', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('multiply')
+  dom.advance(900)
+  const box = api.switcher()
+  const slider = box.querySelector('[data-opacity-slider]')
+  assert.ok(slider, '应有浓度滑块')
+  assert.ok(slider.classList.contains('__dshui-slider'), '滑块应带 __dshui-slider 类')
+  const initialPct = (Number(slider.value) * 100).toFixed(2) + '%'
+  assert.equal(slider.style.getPropertyValue('--dshui-slider-fill'), initialPct, '初始填充进度应与数值一致')
+  assert.ok(box.querySelector('.__dshui-slider-out'), '数值标签应带 __dshui-slider-out 类')
+  assert.equal(slider.parentNode.className, '__dshui-slider-row', '滑块应在 __dshui-slider-row 行内')
+
+  slider.value = '0.4'
+  slider._listeners.input[0]({ type: 'input', target: slider, stopPropagation() {} })
+  assert.equal(slider.style.getPropertyValue('--dshui-slider-fill'), '40.00%', '拖动后填充进度应跟值更新')
+
+  const css = styleTagOf(dom).textContent
+  assert.ok(css.includes('input.__dshui-slider:active::-webkit-slider-thumb{transform:scale(1.3,1.08);'), '拖动时 thumb 应横向拉伸')
+  assert.ok(css.includes('.__dshui-slider-row:has(input.__dshui-slider:active) .__dshui-slider-out{transform:translateY(-3px) scale(1.08);'), '拖动时数值标签应上浮')
+})
+
+test('v1.2.3-rc.1 复制按钮：点击按压，状态切到「已复制」后才播成功环', async () => {
+  const dom = buildChatDom()
+  runClient(dom)
+  await flush()
+  const banner = dom.document.createElement('div')
+  banner.setAttribute('data-code-block-banner', '')
+  const btn = dom.document.createElement('button')
+  btn.type = 'button'
+  btn.setAttribute('aria-label', '复制')
+  btn.textContent = '复制'
+  const anims = []
+  btn.animate = (frames, options) => {
+    anims.push({ frames, options })
+    return { cancel() {}, onfinish: null }
+  }
+  banner.appendChild(btn)
+  dom.body.appendChild(banner)
+
+  dom.document.dispatchEvent({ type: 'click', target: btn })
+  assert.equal(anims.length, 1, '点击时先播按压回弹')
+  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '还没复制完成时不出成功环')
+
+  // 模拟 DSH 复制完成：aria-label / 文案翻转 → 观察器触发成功反馈
+  btn.setAttribute('aria-label', '已复制')
+  btn.textContent = '已复制'
+  dom.flushMutations()
+  const rings = dom.document.querySelectorAll('.__dshui-ripple')
+  assert.equal(rings.length, 1, '状态切换后播一次成功环')
+  assert.ok(String(rings[0].style.cssText).includes('var(--dsw-alias-state-success-primary,#01a241)'), '成功环用成功色')
+  assert.equal(anims.length, 2, '成功后按钮再弹一下')
+  dom.advance(1200)
+  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '成功环结束自动清理')
+})
+
+test('v1.2.3-rc.1 步骤推进：活动图标在 data-process-activity 变化时弹起', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('multiply')
+  dom.advance(900)
+  assert.ok(dom.body.classList.contains('__dshui-aireplyfx'), 'AI 思考过程视效类应在')
+
+  const btn = dom.document.createElement('button')
+  btn.setAttribute('data-process-activity', 'thinking')
+  const icon = dom.document.createElement('span')
+  icon.setAttribute('data-step-process-icon', '')
+  btn.appendChild(icon)
+  dom.body.appendChild(btn)
+
+  // 无 WAAPI：退化为 CSS 动画类，超时自动摘除
+  btn.setAttribute('data-process-activity', 'tool')
+  dom.flushMutations()
+  assert.ok(icon.classList.contains('__dshui-step-pop'), '活动变化时节点弹起')
+  dom.advance(520)
+  assert.equal(icon.classList.contains('__dshui-step-pop'), false, '弹起类自动摘除')
+
+  // WAAPI：优先用 animate（450ms 弹簧）
+  const calls = []
+  icon.animate = (frames, options) => {
+    calls.push({ frames, options })
+    return { cancel() {} }
+  }
+  btn.setAttribute('data-process-activity', 'thinking')
+  dom.flushMutations()
+  assert.equal(calls.length, 1, 'WAAPI 弹起动画已创建')
+  assert.equal(calls[0].options.duration, 450, '弹起时长 450ms')
+  assert.equal(calls[0].options.easing, 'cubic-bezier(.3,1.45,.5,1)', '弹簧曲线')
+})
+
+test('v1.2.3-rc.1 主按钮涟漪：点击重置按钮扩散三环，轻量 / 动效关闭不播', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const box = api.switcher()
+  const reset = box.querySelector('[data-pill-reset]')
+  assert.ok(reset, '面板应有重置胶囊按钮')
+
+  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
+  const rings = dom.document.querySelectorAll('.__dshui-ripple')
+  assert.equal(rings.length, 3, '一次点击应扩散三圈')
+  assert.ok(rings[0].classList.contains('__dshui-ripple-css'), '无 WAAPI 时走 CSS 关键帧兜底')
+  assert.ok(String(rings[0].style.cssText).includes('left:50px;top:50px'), '三环从点击点出发')
+  dom.advance(900)
+  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '涟漪结束自动清理')
+
+  api.setMotionLite(true)
+  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
+  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '轻量模式不播涟漪')
+
+  api.setMotionLite(null)
+  api.setMotion(false)
+  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
+  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '动效总开关关闭不播涟漪')
+})
+
+test('v1.2.3-rc.1 减弱动态：不再全部归零，改 90ms 纯 opacity 淡入淡出', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const mq = dom.window.matchMedia('(prefers-reduced-motion: reduce)')
+  mq.matches = true
+  mq.dispatchChange()
+
+  const box = api.switcher()
+  assert.equal(box.classList.contains('__dshui-enter'), true, '减弱动态下仍挂入场类（由 CSS 换成纯淡入）')
+  const css = styleTagOf(dom).textContent
+  assert.ok(css.includes('transition-duration:90ms!important;transition-delay:0s!important;transition-property:opacity!important;animation:none!important;'), '过渡降级为 90ms 纯 opacity')
+  assert.ok(css.includes('#__dshui-switcher.__dshui-enter>.__dshui-section{animation:__dshui-soft-in 90ms linear both!important;}'), '面板分区改 90ms 纯淡入')
+  assert.ok(css.includes('#__dshui-welcome>div{animation:__dshui-soft-in 90ms linear both!important;animation-delay:0s!important;}'), '欢迎卡片改 90ms 纯淡入')
+  assert.ok(css.includes('button[data-dshui-ink] .__dshui-ink-fill{clip-path:none!important;opacity:0;transition:opacity 90ms linear!important;}'), '墨色层改 opacity 淡入淡出')
+  assert.ok(css.includes('button[role="switch"][aria-checked]:not([data-dshui-ink])::before{clip-path:none!important;opacity:0;transition:opacity 90ms linear!important;}'), '本体开关墨色层改 opacity 淡入淡出')
+  assert.ok(css.includes('@keyframes __dshui-soft-in{from{opacity:0}to{opacity:1}}'), '纯淡入关键帧应在')
+  dom.advance(900)
+
+  // 动效总开关关闭仍不挂入场类
+  api.switcher()
+  api.setMotion(false)
+  const off = api.switcher()
+  assert.equal(off.classList.contains('__dshui-enter'), false, '总开关关闭不挂入场类')
 })
