@@ -5102,6 +5102,9 @@ test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关
   assert.match(css, /@keyframes __dshui-ink-drop\{/, '墨点飞溅关键帧应在')
   assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink\{/, '面板开关轨道样式应在')
   assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\{/, 'DSH 本体开关选择器应在（不改 DOM）')
+  assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink\{[^}]*border-radius:999px;corner-shape:round;/, '面板轨道要显式 corner-shape:round（抵消 DSH 全局 superellipse，否则圆角发方）')
+  assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink-knob\{[^}]*border-radius:50%;corner-shape:round;/, '面板滑块要显式 corner-shape:round（保持正圆）')
+  assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\{[^}]*border-radius:999px!important;corner-shape:round!important;/, '本体开关轨道同样显式 corner-shape:round')
   assert.match(css, /button\[role="switch"\]\[aria-checked="true"\]:not\(\[data-dshui-ink\]\)>span\{translate:16px 0;\}/, '本体开关滑块滑到右侧')
   assert.match(css, /button\[role="switch"\]\[aria-checked="true"\]:not\(\[data-dshui-ink\]\)::before\{clip-path:circle\(40px at 26px 50%\)/, '本体开关墨水层铺满')
 

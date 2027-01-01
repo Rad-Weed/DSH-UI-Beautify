@@ -18,7 +18,7 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 - **轻量模式效果（不删动效，只降级）**：`body.__dshui-motion-lite` 下统一改为**纯 opacity 错峰淡入淡出**（只走合成器，不重算模糊、不做位移 / `clip-path` / 墨点）——面板三分区与欢迎卡片三行按 `0 / 90 / 180ms`（间隔比正常 45ms 拉长一倍）错峰淡入；面板与本体 Ink Switch 墨色层改为 `opacity` 淡入 / 淡出（面板重建时按 `data-ink-from` 播 `__dshui-lite-fade-in / out`），滑块直接落位、墨点与墨滴不播动画。毛玻璃 / 图层核心淡入不受影响；总开关关闭 / 系统减弱动态 / 失焦逻辑不变。
 
 ### Added — Ink Switch 统一开关（移植自 UI Moments 墨滴开关，rc.1 追加）
-- **面板内 7 个开关**（开屏动画 / 动效 / 点击焦点轮廓 / 级联菜单 / 毛玻璃 / 气泡视觉 / AI 思考过程视效）改为墨滴开关：`role="switch"` + `aria-checked`，36×20 轨道 + 墨色层（`clip-path: circle` 从滑块处漫满 / 收回）+ 3 个墨点飞溅 + 16×16 滑块（回弹 `cubic-bezier(.3,1.45,.5,1)` 滑动、按下压扁、内嵌墨滴收缩）；原文字标签保留在 `.__dshui-ink-text`（textContent 与旧版一致）。开关本体**无边框、无胶囊底色**（裸 36×20 开关 + 纯文字标签），与 DSH 本体开关同观感。
+- **面板内 7 个开关**（开屏动画 / 动效 / 点击焦点轮廓 / 级联菜单 / 毛玻璃 / 气泡视觉 / AI 思考过程视效）改为墨滴开关：`role="switch"` + `aria-checked`，36×20 轨道 + 墨色层（`clip-path: circle` 从滑块处漫满 / 收回）+ 3 个墨点飞溅 + 16×16 滑块（回弹 `cubic-bezier(.3,1.45,.5,1)` 滑动、按下压扁、内嵌墨滴收缩）；原文字标签保留在 `.__dshui-ink-text`（textContent 与旧版一致）。开关本体**无边框、无胶囊底色**（裸 36×20 开关 + 纯文字标签），与 DSH 本体开关同观感；轨道 / 滑块 / 墨滴 / 墨点显式 `corner-shape: round`，抵消 DSH 全局 `corner-shape.css` 的 `superellipse(1.5)`（否则 `border-radius: 999px/50%` 会被渲染成略方的超椭圆，与本体开关圆形不一致）。
 - **面板重建补播**：面板每次操作会重建 DOM；文档捕获阶段记录点击前的状态（`state.pendingInk`），重建后的开关挂 `data-ink-from="on|off"` 补播一次墨水扩散 / 回收 / 回弹 / 墨点动画。
 - **DSH 本体开关原地换肤**：选择器 `button[role="switch"][aria-checked]:not([data-dshui-ink])`（不改 DOM、不改尺寸，仍 36×20）：`::before` 作墨色层、原有 `> span` 当滑块（`translate` 弹簧滑动 + 按下压扁）、`span::after` 作墨滴。主题自适应：亮色 = 品牌蓝墨水 + 白滑块；深色 = 品牌主色 + 深色滑块（`--dshui-ink-accent / --dshui-ink-knob`）。
 - **降级**：`prefers-reduced-motion: reduce` 下本体与面板 Ink Switch 的过渡 / 动画全部归零、状态即时切换；轻量模式下改为墨色 `opacity` 淡入淡出（滑块直接落位，无墨点 / 墨滴动画）。
