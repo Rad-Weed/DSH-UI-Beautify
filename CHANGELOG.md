@@ -12,9 +12,20 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 - **统一补间时钟**：新增 `easeOutCubic()` 与 `startMotionTween(duration, onFrame, onDone)`，成为毛玻璃参数补间（`tweenFrostVars`）与图层透明度补间（`tweenLayerOpacity` / `finishLayerTween`）的唯一节拍（16ms `setTimeout`）与唯一缓动；进度改为按墙钟 `motionNow()` 计算（总时长 420ms 不随定时器节流/漂移变化），首帧仍前进一个节拍保持「调用即起步」；交叉淡化途中拖浓度滑块仍通过动画对象上的 `to` 原地改目标；取消走 `clock.cancel()`，不再裸 `clearTimeout`。
 - **reduced-motion 收口**：系统「减弱动态效果」时——焦点/点击轮廓在 `showFocusRingFor()` 中直接静态亮起（不做 scale 放大与淡入），到 `FOCUS_RING_DURATION_MS` 直接收起；`fadeOutFocusRing()` 立即收起不做 180ms 淡出；样式表补 `@media (prefers-reduced-motion: reduce)`：`#__dshui-switcher`、`#__dshui-diag`、`#__dshui-pill`、`#__dshui-welcome`、`#__dshui-caret` 及其子节点的 `transition-duration / transition-delay` 归零、`animation: none`（光标停止闪烁，仍显示为实心方块）。不改宿主页面任何过渡。
 
+### Added — 低配机性能保护（轻量模式，rc.1 追加）
+- **根因处理**：控制面板入场不再对带 `backdrop-filter` 的外壳做逐帧 `transform / scale / opacity`（每帧重算模糊区域是低配机开关面板瞬时掉帧的根因），改为只让三个不带模糊的分区 `.__dshui-section` 错峰上浮；入场类 `__dshui-enter` 在 700ms 后自动摘除，不在节点上常驻动画状态。
+- **轻量模式（三级判定）**：启动时 `navigator.hardwareConcurrency ≤ 4 || deviceMemory ≤ 4` 自动进入（reason `device`）；运行期帧探针样本 ≥ 8 且平均帧率 < 45fps 时自动降级（reason `fps`，本会话只升不降）；`__DSHUI__.setMotionLite(true | false | null)` 手动开关 / 恢复自动。状态写入 `status().motion.lite / liteReason` 与诊断「动效」行（`轻量模式（低配设备 / 掉帧自动降级 / 手动）`）。
+- **轻量模式效果**：`body.__dshui-motion-lite` 下——面板分区入场、欢迎卡片错峰、Ink Switch 墨水扩散 / 墨点 / 滑块动画全部 `animation:none` 且 `transition-duration:0s`（状态即时切换）；毛玻璃 / 图层核心淡入不受影响；总开关关闭 / 系统减弱动态 / 失焦逻辑不变。
+
+### Added — Ink Switch 统一开关（移植自 UI Moments 墨滴开关，rc.1 追加）
+- **面板内 7 个开关**（开屏动画 / 动效 / 点击焦点轮廓 / 级联菜单 / 毛玻璃 / 气泡视觉 / AI 思考过程视效）改为墨滴开关：`role="switch"` + `aria-checked`，36×20 轨道 + 墨色层（`clip-path: circle` 从滑块处漫满 / 收回）+ 3 个墨点飞溅 + 16×16 滑块（回弹 `cubic-bezier(.3,1.45,.5,1)` 滑动、按下压扁、内嵌墨滴收缩）；原文字标签保留在 `.__dshui-ink-text`（textContent 与旧版一致）。
+- **面板重建补播**：面板每次操作会重建 DOM；文档捕获阶段记录点击前的状态（`state.pendingInk`），重建后的开关挂 `data-ink-from="on|off"` 补播一次墨水扩散 / 回收 / 回弹 / 墨点动画。
+- **DSH 本体开关原地换肤**：选择器 `button[role="switch"][aria-checked]:not([data-dshui-ink])`（不改 DOM、不改尺寸，仍 36×20）：`::before` 作墨色层、原有 `> span` 当滑块（`translate` 弹簧滑动 + 按下压扁）、`span::after` 作墨滴。主题自适应：亮色 = 品牌蓝墨水 + 白滑块；深色 = 品牌主色 + 深色滑块（`--dshui-ink-accent / --dshui-ink-knob`）。
+- **降级**：`prefers-reduced-motion: reduce` 或轻量模式下，本体与面板 Ink Switch 的过渡 / 动画全部归零，状态即时切换。
+
 ### Changed — 版本号
 - **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`；功能默认参数与 `v1.2.3` 一致。
-- **测试基线**：Host `37/37` · Client `135/135`（共 `172/172` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 3 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起。
+- **测试基线**：Host `37/37` · Client `137/137`（共 `174/174` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 5 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动/掉帧自动降级）。
 
 ---
 

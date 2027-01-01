@@ -306,7 +306,7 @@ test('纹理模式：挂 multiply 层 + 浓度默认 0.65', async () => {
   assert.match(style, /background:radial-gradient\(ellipse at 50% 50%,/)
   assert.match(style, /backdrop-filter:blur\(var\(--dsniang-frost-blur,4px\)\)/, '必须是真正的背景模糊')
   assert.match(style, /-webkit-backdrop-filter:blur/, 'Safari/旧内核也要有')
-  assert.equal(/::after/.test(style), false, '不再用 ::after 贴假图（改用 backdrop-filter 白层）')
+  assert.equal(/\.__dshui-frost[^{}]*::after/.test(style), false, '毛玻璃不再用 ::after 贴假图（改用 backdrop-filter 白层）')
 
   // 浓度默认 0.65（固化的实机配置）：写在**层的内联样式**上（样式表是不含数值的静态表）
   assert.equal(api.status().opacity, 0.65)
@@ -4990,8 +4990,9 @@ test('v1.2.3-rc.1 动效令牌：:root 注入 --dshui-*，过渡统一引用令�
     '样式表顶部应注入 --dshui-* 动效令牌（命名空间不覆盖宿主变量）',
   )
   assert.match(css, /transition:opacity 420ms var\(--dshui-ease,ease\)/, '壁纸层过渡应引用 --dshui-ease')
-  assert.match(css, /@keyframes __dshui-panel-in\{from\{opacity:0;transform:translateY\(-8px\) scale\(\.985\)\}to\{opacity:1;transform:none\}\}/, '面板弹簧入场关键帧应在')
   assert.match(css, /@keyframes __dshui-rise-in\{/, '分区错峰上浮关键帧应在')
+  assert.match(css, /__dshui-enter>\.__dshui-section\{animation:__dshui-rise-in/, '面板入场只让分区块上浮')
+  assert.equal(/__dshui-switcher\.__dshui-enter\{animation/.test(css), false, '毛玻璃外壳本身不做逐帧 transform/opacity（低配防掉帧）')
   assert.match(css, /@keyframes __dshui-welcome-line\{/, '欢迎卡片错峰关键帧应在')
   assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(2\)\{animation-delay:45ms;\}/, '第二分区应错峰 45ms')
   assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:90ms;\}/, '第三分区应错峰 90ms')
@@ -5000,7 +5001,7 @@ test('v1.2.3-rc.1 动效令牌：:root 注入 --dshui-*，过渡统一引用令�
     /#__dshui-switcher button:not\(:disabled\):active,#__dshui-diag button:not\(:disabled\):active,#__dshui-pill:active\{opacity:\.78!important;\}/,
     '按压反馈应只作用于插件自己的按钮',
   )
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{#__dshui-switcher,#__dshui-switcher \*,#__dshui-diag/, '减弱动态的 CSS 归零规则应在')
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{#__dshui-switcher,#__dshui-switcher \*,#__dshui-switcher \*::before/, '减弱动态的 CSS 归零规则应在')
 
   // 面板按钮的内联过渡同样引用令牌（background/color/border + opacity 45ms 按压）
   const box = api.switcher()
@@ -5086,4 +5087,95 @@ test('v1.2.3-rc.1 减弱动态：焦点轮廓静态亮起、到点直接收起�
   dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
   assert.equal(box.style.display, 'block')
   assert.ok(String(box.style.getPropertyValue('transition') || '').includes('opacity'), '恢复后走原来的 CSS 过渡补间路径')
+})
+
+test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关零 DOM 原地换肤', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const css = styleTagOf(dom).textContent
+
+  // 1) CSS：Ink Switch 关键帧 + 面板结构 + 本体开关结构（尺寸仍 36×20）
+  assert.match(css, /@keyframes __dshui-ink-fill-on\{from\{clip-path:circle\(0px at 10px 50%\)\}to\{clip-path:circle\(40px at 26px 50%\)\}\}/, '打开：墨色从滑块处漫满轨道')
+  assert.match(css, /@keyframes __dshui-ink-fill-off\{from\{clip-path:circle\(40px at 26px 50%\)\}to\{clip-path:circle\(0px at 10px 50%\)\}\}/, '关闭：墨色收回滑块')
+  assert.match(css, /@keyframes __dshui-ink-knob-pop\{/, '滑块压扁回弹关键帧应在')
+  assert.match(css, /@keyframes __dshui-ink-drop\{/, '墨点飞溅关键帧应在')
+  assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink\{/, '面板开关轨道样式应在')
+  assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\{/, 'DSH 本体开关选择器应在（不改 DOM）')
+  assert.match(css, /button\[role="switch"\]\[aria-checked="true"\]:not\(\[data-dshui-ink\]\)>span\{translate:16px 0;\}/, '本体开关滑块滑到右侧')
+  assert.match(css, /button\[role="switch"\]\[aria-checked="true"\]:not\(\[data-dshui-ink\]\)::before\{clip-path:circle\(40px at 26px 50%\)/, '本体开关墨水层铺满')
+
+  // 2) 面板里的开关：role=switch + aria-checked + Ink 结构；文字标签保留
+  const box = api.switcher()
+  const motion = box.querySelectorAll('[data-motion-toggle]')[0]
+  assert.ok(motion)
+  assert.equal(motion.getAttribute('role'), 'switch')
+  assert.equal(motion.getAttribute('aria-checked'), 'true')
+  assert.equal(motion.getAttribute('data-dshui-ink'), 'motion')
+  assert.equal(motion.textContent, '动效：开', '文字标签保留（可读性）')
+  assert.ok(motion.querySelectorAll('.__dshui-ink')[0], '应有墨水轨道')
+  assert.ok(motion.querySelectorAll('.__dshui-ink-fill')[0], '应有墨水层')
+  const splashBox = motion.querySelectorAll('.__dshui-ink-splash')[0]
+  assert.ok(splashBox, '应有墨点容器')
+  assert.equal(splashBox.childNodes.length, 3, '应有 3 个墨点')
+  assert.ok(motion.querySelectorAll('.__dshui-ink-knob')[0], '应有滑块')
+  assert.equal(motion.getAttribute('data-ink-from'), null, '直接打开（未点击）不挂过渡')
+
+  // 3) 点击开关（文档捕获先记旧状态 → 按钮 handler 触发重建）：新开关挂 data-ink-from
+  dom.document.dispatchEvent({ type: 'click', target: motion })
+  motion._listeners.click[0]({ type: 'click', target: motion, stopPropagation() {} })
+  const after = dom.document.getElementById('__dshui-switcher').querySelectorAll('[data-motion-toggle]')[0]
+  assert.equal(after.getAttribute('aria-checked'), 'false')
+  assert.equal(after.getAttribute('data-ink-from'), 'on', '关：旧状态 on → 播墨色回收')
+  assert.equal(api.status().motion.enabled, false)
+  dom.document.dispatchEvent({ type: 'click', target: after })
+  after._listeners.click[0]({ type: 'click', target: after, stopPropagation() {} })
+  const reopened = dom.document.getElementById('__dshui-switcher').querySelectorAll('[data-motion-toggle]')[0]
+  assert.equal(reopened.getAttribute('aria-checked'), 'true')
+  assert.equal(reopened.getAttribute('data-ink-from'), 'off', '开：旧状态 off → 播墨色漫开 + 墨点')
+})
+
+test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，面板入场与按压过渡让路', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  assert.equal(api.status().motion.lite, false, '默认非轻量（桩环境拿不到低配特征）')
+  assert.equal(api.setMotionLite(true), '轻量模式：开')
+  assert.equal(api.status().motion.lite, true)
+  assert.equal(api.status().motion.liteReason, 'manual')
+  assert.equal(dom.body.classList.contains('__dshui-motion-lite'), true, 'body 应挂轻量类')
+  assert.match(api.diagnose(), /轻量模式（手动）/, '诊断应显示轻量模式')
+  const css = styleTagOf(dom).textContent
+  assert.match(css, /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section/, '轻量模式 CSS 归零规则应在')
+
+  const box = api.switcher()
+  assert.equal(box.classList.contains('__dshui-enter'), false, '轻量模式下打开面板不挂入场类')
+  api.switcher() // close
+  api.setMotionLite(null)
+  assert.equal(api.status().motion.lite, false, '清除手动后回到自动（桩环境非低配）')
+  assert.equal(dom.body.classList.contains('__dshui-motion-lite'), false)
+  const box2 = api.switcher()
+  assert.equal(box2.classList.contains('__dshui-enter'), true, '退出轻量后恢复入场类')
+
+  // 低配设备自动：hardwareConcurrency <= 4
+  const low = buildChatDom()
+  low.window.navigator = { hardwareConcurrency: 4, deviceMemory: 8 }
+  const lowClient = runClient(low)
+  await flush()
+  assert.equal(lowClient.api.status().motion.lite, true, '4 线程设备自动进轻量模式')
+  assert.equal(lowClient.api.status().motion.liteReason, 'device')
+  assert.equal(low.body.classList.contains('__dshui-motion-lite'), true)
+  const lowBox = lowClient.api.switcher()
+  assert.equal(lowBox.classList.contains('__dshui-enter'), false, '低配设备打开面板不播入场')
+
+  // 运行期掉帧自动降级：动画期间连续 40ms 一帧（25fps < 45）→ 自动进轻量
+  const slow = buildChatDom()
+  slow.window.localStorage.setItem('__dshui.mode', 'off')
+  const slowClient = runClient(slow)
+  await flush()
+  slowClient.api.setMode('multiply')
+  for (let i = 0; i < 12; i++) slow.advance(40)
+  assert.equal(slowClient.api.status().motion.lite, true, '持续低帧率应自动降级为轻量模式')
+  assert.equal(slowClient.api.status().motion.liteReason, 'fps')
+  assert.match(slowClient.api.diagnose(), /轻量模式（掉帧自动降级）/)
 })
