@@ -381,10 +381,21 @@ function notifyAttribute(target, name, oldValue) {
   for (const observer of mutationObservers) {
     for (const sub of observer._subs) {
       if (!sub.attributes) continue
-      if (sub.target !== target) continue
       if (sub.attributeFilter && sub.attributeFilter.indexOf(name) === -1) continue
-      observer._queue.push({ type: 'attributes', target, attributeName: name, oldValue })
-      break
+      // 与真实 MutationObserver 一致：subtarget 自身总是命中；subtree 时再向上匹配祖先。
+      let node = target
+      let matched = false
+      while (node) {
+        if (node === sub.target) {
+          matched = node === target || !!sub.subtree
+          break
+        }
+        node = node.parentNode
+      }
+      if (matched) {
+        observer._queue.push({ type: 'attributes', target, attributeName: name, oldValue })
+        break
+      }
     }
   }
 }

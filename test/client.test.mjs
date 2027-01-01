@@ -5214,7 +5214,7 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动，降级为 90ms 错峰淡�
   assert.equal(slow.body.classList.contains('__dshui-motion-lite'), false)
 })
 
-test('v1.2.3-rc.1 Ink Switch 本体补播：点击当帧挂 data-dshui-ink-pop 播墨点+压扁回弹，自动摘除', async () => {
+test('v1.2.3-rc.1 Ink Switch 本体补播：等真实 aria-checked 翻转后才补播（不预播露馅），自动摘除', async () => {
   const dom = buildChatDom()
   const host = dom.document.createElement('button')
   host.type = 'button'
@@ -5226,27 +5226,40 @@ test('v1.2.3-rc.1 Ink Switch 本体补播：点击当帧挂 data-dshui-ink-pop �
   const { api } = runClient(dom)
   await flush()
 
-  // 点击打开：捕获阶段按点击前状态(old=false)立即挂 pop=on（与点击同帧起步，不等 setTimeout）
+  // 本体开关是受控组件：点击后先做异步操作、稍后才把 aria-checked 翻到 true。
+  // 点击瞬间不得预播任何动画（否则操作未完成/失败时会「露馅」跳回旧状态）。
   dom.document.dispatchEvent({ type: 'click', target: host })
-  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'on', '捕获阶段即挂 pop=on（墨色漫开 + 墨点飞溅 + 滑块压扁）')
+  dom.advance(200)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '点击后操作完成前不预播')
+
+  // 真实状态翻转的那一帧（属性变更微任务）才补播
   host.setAttribute('aria-checked', 'true')
+  dom.flushMutations()
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'on', 'aria-checked 翻到 true 时当帧补播 pop=on')
   dom.advance(950)
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '补播结束自动摘除瞬时属性')
 
-  // 点击关闭：挂 pop=off（只补墨色收回 + 滑块压扁，墨点只随打开出现）
-  dom.document.dispatchEvent({ type: 'click', target: host })
-  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'off', '关闭方向按旧状态(true)挂 pop=off')
+  // 同值写入不重播
+  host.setAttribute('aria-checked', 'true')
+  dom.flushMutations()
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), null, 'aria-checked 值未变不重播')
+
+  // 关闭方向：翻到 false → pop=off（只补墨色收回 + 滑块压扁，墨点只随打开出现）
   host.setAttribute('aria-checked', 'false')
+  dom.flushMutations()
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'off', '关闭方向补播 pop=off')
   dom.advance(950)
 
   // 轻量模式：不补播（只保留墨色淡入淡出）
   api.setMotionLite(true)
-  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'true')
+  dom.flushMutations()
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '轻量模式下本体开关不挂 pop')
   api.setMotionLite(null)
 
   // 动效总开关关闭：不补播
   api.setMotion(false)
-  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'false')
+  dom.flushMutations()
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '动效关闭时不挂 pop')
 })
