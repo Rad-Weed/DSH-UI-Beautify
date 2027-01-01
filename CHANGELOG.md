@@ -25,11 +25,12 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 
 ### Changed — 交互细节（rc.1 追加）
 - **面板开关点击等待态**：对齐 DSH 本体开关「点击变浅 → 设置更改落定 → 取消浅色 → 样式改变」的节奏——面板开关点击后新节点先挂 `data-ink-wait`，外观冻结在旧状态（墨色 / 滑块 / 文字标签均保持旧值）且轨道 `opacity:.5`（同官方 `:disabled` 观感），`INK_TOGGLE_WAIT_MS = 160ms` 后由 `reRenderSwitcher()` 摘掉等待态、换上新标签并播放新状态的 WAAPI 墨滴动画（旧内核 / 单测桩走 `data-ink-from` CSS 关键帧，轻量模式走 `opacity` 淡入淡出）；系统「减弱动态」时不等待、直接落到新状态。
-- **毛玻璃开关错峰拉长**：`setFrost()` 开 / 关与关闭模式淡出改为 `tweenFrostToggle()` 三组错峰过渡——输入卡片 / 问答表面（0ms 起）→ 气泡 / 代码块（60ms 起）→ 二级面板 / DSH 面板（120ms 起），每组 460ms easeOutCubic、总时长 580ms（原 420ms 一锅端，且气泡与面板此前会瞬变）；气泡透明度 / 模糊、面板径向白层两端 / 模糊、DSH 面板模糊全部纳入统一补间，淡出结束后再摘类清变量。
+- **毛玻璃开关错峰**：`setFrost()` 开 / 关与关闭模式淡出改为 `tweenFrostToggle()` 四组错峰过渡——输入卡片 / 问答表面（0ms 起）→ 气泡（120ms 起）→ 代码块 / 文件卡片（240ms 起）→ 二级面板 / DSH 面板（360ms 起）。**每组自身的淡入淡出时长回退为原版 `FADE_MS = 420ms`**（不拉长单元素动画），只拉长组间间隔；总时长 `420 + 120×3 = 780ms`。代码块 / 文件卡片改用独立变量 `--dsniang-frost-chat-mix / --dsniang-frost-chat-blur`（默认值与气泡一致）以便晚气泡一组错峰；气泡透明度 / 模糊、面板径向白层两端 / 模糊、DSH 面板模糊全部纳入统一补间，淡出结束后再摘类清变量。
+- **思维链展开 / 收起动效（参考 UI Moments · Astryx Lab ChatReasoning）**：引用 `@astryxdesign/lab` 的 `ChatReasoning` 参数——内容展开 / 收起 410ms（`--duration-medium`）、折叠箭头旋转 180° 175ms（`--duration-fast`）、缓动同用 `cubic-bezier(.24,1,.4,1)`（`--ease-standard`）。在 `lib/client.js` 实现为：文档捕获阶段接管思维链步骤组标题点击（`button[aria-expanded][aria-controls]` → `[data-step-process-body]`），用 WAAPI 把内容高度从 0 ↔ 内容高度平滑展开 / 收起，同时旋转 `[data-step-process-chevron]`；动画结束才合成一次 click 交回 React 落定 `aria-expanded` / `hidden`，中途再点一下取消动画并回到原状态；兜底定时器防止后台 onfinish 丢失。**逐行思维链自己的左滑淡入（`__dshui-ai-fresh` / WAAPI）与头部文字 / 计时 / 流光保持原样未动**；仅在 `body.__dshui-aireplyfx`（AI 思考过程视效）开启、`motionAllowed()` 为真、非轻量模式且非减弱动态时接管，其它情况放行 DSH 原生点击；卸载时移除监听并取消动画。
 
 ### Changed — 版本号
 - **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`；功能默认参数与 `v1.2.3` 一致。
-- **测试基线**：Host `37/37` · Client `141/141`（共 `178/178` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 9 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动，低帧率不自动降级）、本体开关状态翻转后补播（不预播、`data-dshui-ink-pop` 挂载/摘除/同值不重播/轻量不补播）、面板开关点击等待态与标签冻结（含减弱动态直接落位）、毛玻璃三组错峰过渡（总 580ms）。
+- **测试基线**：Host `37/37` · Client `142/142`（共 `179/179` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 10 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动，低帧率不自动降级）、本体开关状态翻转后补播（不预播、`data-dshui-ink-pop` 挂载/摘除/同值不重播/轻量不补播）、面板开关点击等待态与标签冻结（含减弱动态直接落位）、毛玻璃四组 120ms 错峰（单组 420ms / 总 780ms）、思维链展开/收起参考动效（410ms 高度 + 175ms 箭头、中途取消、轻量 / 关闭视效不接管）。
 
 ---
 
