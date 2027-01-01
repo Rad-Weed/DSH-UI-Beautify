@@ -3225,10 +3225,9 @@ test('开屏动画（0.8.0）：默认挂载同源 iframe，播完自动淡出�
   assert.equal(api.status().splash.status, 'playing', '状态应为播放中')
   assert.match(api.diagnose(), /开屏: 播放中/, '诊断里要有开屏行')
   assert.equal(layoutSnapshot(dom), before, '开屏层不能改变页面已有元素的布局样式')
-  assert.equal(node.getAttribute('data-dshui-cover'), '', '开屏播放中应标记宿主隐藏（只跳绘制）')
+  assert.equal(node.hasAttribute('data-dshui-cover'), false, '开屏期间不再隐藏宿主表面（曾试过 visibility:hidden，无收益且疑致揭幕卡顿，已撤）')
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
   assert.equal(api.status().splash.status, 'done')
-  assert.equal(node.getAttribute('data-dshui-cover'), null, '揭幕淡出开始就应摘掉宿主隐藏标记')
   dom.advance(500)
   assert.equal(splashOf(dom), null, '淡出后应把节点摘干净')
   assert.match(api.diagnose(), /开屏: 已播放完/)
@@ -4810,20 +4809,18 @@ test('开屏安全与无障碍：根节点使用 dialog 语义（无 aria-hidden
   assert.doesNotMatch(splashHtml, /ctx\.filter\s*=\s*['"]blur/, '开屏不得每帧设置模糊滤镜')
 })
 
-test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫光副本去滤镜，开屏期间隐藏宿主表面', async () => {
+test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫光副本去滤镜，诊断显示渲染路径', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom, { splash: true })
   await flush()
   const sp = splashOf(dom)
-  assert.equal(sp.getAttribute('data-dshui-cover'), '', '开屏挂载时应带 data-dshui-cover')
   sp.querySelector('iframe').contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl' } }
   const css = styleTagOf(dom).textContent
   assert.ok(
-    css.includes('body:has(>#__dshui-splash[data-dshui-cover])>:not(#__dshui-splash){visibility:hidden!important;}'),
-    '开屏期间应以 visibility:hidden 跳过宿主绘制（保留布局）',
+    !css.includes('data-dshui-cover') && !/body:has\(>#__dshui-splash/.test(css),
+    '不应再有开屏期间隐藏宿主表面的规则（A/B 无 CPU 收益、疑致揭幕卡顿，已撤）',
   )
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
-  assert.equal(sp.getAttribute('data-dshui-cover'), null, '揭幕一开始就恢复宿主显示')
   assert.match(api.diagnose(), /渲染 GPU\(WebGL\)/, '诊断应显示开屏实际渲染路径（GPU/2D）')
   dom.advance(SPLASH_FADE_MS_FOR_TEST + 60)
   assert.equal(splashOf(dom), null, '淡出后开屏节点摘干净')
