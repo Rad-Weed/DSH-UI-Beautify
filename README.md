@@ -17,8 +17,8 @@
 | **静态壁纸模式** | 支持 **背景（默认）** 与 **纹理**：背景模式将壁纸铺在最底层（浅色默认浓度 `1.0` / 薄纱 `60%`；深色 `0.70`）；纹理模式整页混合（浅色 `multiply 0.65`，深色 `lighten 0.85`）。 |
 | **深浅色与壁纸源** | 自动识别 `body[data-ds-dark-theme]`；桌面原图优先，缺失时自动回落包内 WebP（支持 `1080p` / `1440p` 自动适配与 `4K` 手动切换）；浅色提供 `deepseek` / `deepseek 黑白无水面`，深色提供 `暗夜`（`assets/deepseek-dark.webp`）。 |
 | **真毛玻璃（`backdrop-filter`）** | 覆盖对话主面板、用户输入气泡（支持透明/模糊/自定义配色，默认 `65% 透 · 12px · #4d8efe`）、代码块/文件卡片、提问气泡、`ImageLightbox`、模型/指令菜单、模态弹窗与侧栏/插件/代码评审/统计页（默认模糊 `4px` · 白层 `40%`；二级面板径向白层 `50%→83%`；DSH 面板 `15px`）。 |
-| **像素虎鲸开屏 V3** | 内嵌 DSH 官方无损 WebP 帧图集 `breach-atlas.webp`（189,208 字节、2304×1296、137 帧），以 Canvas 2D 按 24fps 解码绘制灰阶点阵虎鲸；R/G 通道编码圆点半径与不透明度。支持浅/深主题、`20%–220%` 虎鲸对比度与字体对比度、DPR 自适应绘制、跳过、完整重播、超时/异常兜底与 `prefers-reduced-motion`。跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
-| **镂空字标与扫光** | 横排 `DEEPSEEK` / `HARNESS` 双词元，复用 `sw-hollow-shadow` SVG 滤镜生成细线空心描边与内阴影，右上角光源朝左下投影；字标淡入后一条斜向高光扫过一次，完整重播时会再次播放。字标下方仅保留“正在进入工作台”纯文字。 |
+| **像素虎鲸开屏 V3** | 内嵌 DSH 官方无损 WebP 帧图集 `breach-atlas.webp`（189,208 字节、2304×1296、137 帧），优先用 **WebGL 片元着色器**（GPU）按 24fps 绘制灰阶点阵虎鲸（图集 R/G 通道编码圆点半径与不透明度；纹理只上传一次，每帧主线程只写 uniform + 1 次 `drawArrays`，取不到硬件 WebGL 时自动回落原 Canvas 2D 逐格路径）。支持浅/深主题、`20%–220%` 虎鲸对比度与字体对比度、DPR 自适应绘制、跳过、完整重播、超时/异常兜底与 `prefers-reduced-motion`。跨文档通信校验 `source`/`origin`/`bridgeToken`，采用 `role="dialog"` 无障碍语义。 |
+| **镂空字标与扫光** | 横排 `DEEPSEEK` / `HARNESS` 双词元，复用 `sw-hollow-shadow` SVG 滤镜生成细线空心描边与内阴影，右上角光源朝左下投影；字标淡入后一条斜向高光扫过一次，完整重播时会再次播放（扫光副本只叠纯色高光、不挂 SVG 滤镜，避免 `mask-position` 每帧重绘时重复计算滤镜）。字标下方仅保留“正在进入工作台”纯文字。 |
 | **模型级联菜单（Cascading Menu）** | 将模型选择菜单（模型 / 推理等级 / 智能体团队协作）从单页下钻升级为**左右平铺 + 悬停侧展子菜单**，严格白名单识别不误触权限等普通菜单；控制面板支持独立开关（`__dshui.cascadeMenu.v1`）。 |
 | **点击与焦点高可见性轮廓** | 默认开启，鼠标点击或键盘导航控件时绘制外扩 `5px` 纯黑细框 + 内外双向淡化阴影（平滑亮起后淡出）；精确类名边界匹配（不误框 `hRNjzW_itemIcon`/`itemLabel`），交互角色白名单与合成点击过滤避免误框容器或级联切换错位。 |
 | **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `4px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
@@ -28,6 +28,7 @@
 | **毛玻璃错峰过渡（rc.1）** | 毛玻璃开 / 关（含关闭模式淡出）按输入卡片·问答 → 气泡 → 代码块·文件卡片 → 二级面板·DSH 面板四组 120ms 错峰淡入淡出；**每组自身的渐入渐出仍是原版 420ms**，只拉长组间间隔（总 780ms）。气泡透明度 / 模糊、代码块独立变量（同配方、晚一组）、面板径向白层两端 / 模糊、DSH 面板模糊都纳入统一补间，淡出结束后再摘类清变量。 |
 | **思维链展开/收起动效（rc.1）** | 参考 UI Moments · Astryx Lab ChatReasoning：点思维链 Think 行（`[data-variant="think"] [data-disclosure-row]`）或步骤组标题展开/收起时，内容高度 0 ↔ 内容高度 410ms `cubic-bezier(.24,1,.4,1)`（原 `--duration-medium` / `--ease-standard`），步骤组折叠箭头旋转 180° 175ms 同曲线（原 `--duration-fast`）；每行思维链自身的左滑淡入动画不变；动画中再点一下取消并回到原状态；仅在「AI 思考过程视效」开启、动效总开关允许且非轻量 / 非减弱动态时接管，否则走 DSH 原生。 |
 | **二轮动效参考（rc.1 追加）** | ① **方向感知入场**：面板分区从胶囊一侧（上方 `-8px`）落下，三分区按真实子序 0 / 45 / 90ms 错峰（修复第三分区「毛玻璃与对话视效」先播似无动效）；级联镜像面板行从菜单侧滑入 8px + 淡入，233ms / 18ms 错峰。② **整块式分段控件**：「关闭｜静态」「纹理｜背景」各是一个两态开关，点控件内任意位置（任一边 / 当前选中项 / 留白 / 轨道）都切换到另一个模式；选中高亮透镜按槽位百分比滑动（233ms）；关闭状态只留「模式与壁纸」区并隐藏「开屏与系统」。③ **滑块反馈**：12 条滑块轨道填充跟值、thumb 拖动拉伸、数值标签上浮轻弹。④ **复制反馈**：代码块复制按钮点击按压，等真正切到「已复制」后播绿色成功环 + 回弹。⑤ **步骤推进**：AI 活动图标变化弹起 450ms 弹簧。⑥ **减弱动态改淡入**：`prefers-reduced-motion` 从全部归零改为 90ms 纯 `opacity` 淡入淡出。⑦ **开屏对比度档位**：虎鲸 / 字体两条对比度默认显示 100%（默认外观不变），可拖 0%（透明）—200%（完全有色）。 |
+| **开屏 GPU 化与启动期降载（rc.1 追加）** | 虎鲸改 **WebGL 片元着色器**渲染：图集纹理上传一次，每帧主线程只更新 `u_frame / u_cellPx / u_level / u_gray / u_ink` 几个 uniform 并做 1 次 `drawArrays`（场景矩形视口），画圆与解析抗锯齿在 GPU 内完成，替换原「20,736 格 JS 双层循环 + 逐格 `globalAlpha`/`arc`/`fill` + 全屏 `clearRect` + 每帧 `getComputedStyle`」；灰阶改在着色器内计算（GPU 路径下 `canvas.style.filter='none'`）。`failIfMajorPerformanceCaveat` 取不到硬件 WebGL / 着色器或纹理失败时 `fallbackTo2D()` 回落原 2D 路径。开屏播放期间覆盖层带 `data-dshui-cover`，样式表用 `body:has(>#__dshui-splash[data-dshui-cover])>:not(#__dshui-splash){visibility:hidden!important}` 让宿主界面只跳绘制（保留布局）；揭幕淡出开始即摘标记恢复。 |
 | **长会话与低内存保护** | 视口按需恢复最近 `15` 条气泡与 DSH 折叠历史，离开视口 3 分钟回收；当气泡 `>300` / 思考行 `>800` / DOM 节点 `>12000` 时自动降级省内存，回落阈值稳定 10 秒后自动恢复。 |
 
 ---
@@ -126,7 +127,7 @@ dsh-ui-beautify/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
 │   ├── host.test.mjs            # Host 侧单元测试（37 项）
-│   ├── client.test.mjs          # Client 侧单元测试（149 项）
+│   ├── client.test.mjs          # Client 侧单元测试（150 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
 ├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
@@ -155,7 +156,7 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 37/37 · client 149/149**（总计 `186/186` 全部通过）。
+当前测试基线：**host 37/37 · client 150/150**（总计 `187/187` 全部通过）。
 
 ---
 
@@ -172,8 +173,8 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
   - **Ink Switch 统一开关**：控制面板内 7 个开关改为墨滴开关（墨色按参考关键帧漫满/收回、滑块回弹滑动+压扁回弹、墨滴收缩、3 颗墨点错峰飞溅，重建面板后补播）；点击后先变浅并冻结旧状态/旧标签 160ms（`data-ink-wait`），随后取消浅色播放新状态动画，对齐官方开关节奏；DSH 本体所有 `button[role="switch"]` 零 DOM、原地换肤为同款（仍 36×20），等 `aria-checked` 真实翻转后补播同一套动画（不点击预播）；亮/深色主题自适应。
   - **毛玻璃错峰过渡**：毛玻璃开/关（含关闭模式淡出）改为四组错峰：输入卡片·问答（0ms）→ 气泡（120ms）→ 代码块·文件卡片（240ms）→ 二级面板·DSH 面板（360ms）；每组自身仍是原版 420ms，总 780ms；气泡/代码块独立变量、面板径向白层两端/模糊、DSH 面板模糊全部纳入补间。
   - **思维链展开/收起动效**：参考 Astryx Lab ChatReasoning——Think 行（ReasoningRow）展开/收起 thinkBody 高度 0↔内容高度 410ms `cubic-bezier(.24,1,.4,1)`（展开在下一帧绘制前从 0 撑开，收起拦截点击收到 0 后再交回 React），步骤组标题同样高度 + 箭头 175ms 同曲线；保留原有逐行左滑淡入；中途点击取消；受 AI 思考过程视效 / 动效总开关 / 轻量 / 减弱动态约束。
-  - **二轮动效参考**：面板分区改从上方（`-8px`）方向入场且三分区按 0/45/90ms 正确错峰；级联镜像面板行 233ms / 18ms 错峰滑入；「关闭｜静态」「纹理｜背景」改为整块两态分隔控件（点任意位置切换到另一模式，透镜按槽位百分比滑动 233ms，关闭态只留「模式与壁纸」区，隐藏「开屏与系统」）；壁纸缩略图选中压缩落位；面板 12 条滑块加填充进度 / thumb 拉伸 / 数值标签上浮；代码块复制按钮加按压 + 成功环；AI 活动图标切换弹起 450ms；开屏虎鲸 / 字体对比度改 0–200% 档位（默认 100%、0% 透明、200% 完全有色）；`prefers-reduced-motion` 由全部归零改为 90ms 纯 `opacity` 淡入淡出。
-  - **版本与测试**：版本号统一为 `1.2.3-rc.1`（`package.json` / `lib/index.js` / `lib/client.js`）；Host `37/37` · Client `149/149`（共 `186/186` 全部通过）。
+  - **二轮动效参考**：面板分区改从上方（`-8px`）方向入场且三分区按 0/45/90ms 正确错峰；级联镜像面板行 233ms / 18ms 错峰滑入；「关闭｜静态」「纹理｜背景」改为整块两态分隔控件（点任意位置切换到另一模式，透镜按槽位百分比滑动 233ms，关闭态只留「模式与壁纸」区，隐藏「开屏与系统」）；壁纸缩略图选中压缩落位；面板 12 条滑块加填充进度 / thumb 拉伸 / 数值标签上浮；代码块复制按钮加按压 + 成功环；AI 活动图标切换弹起 450ms；开屏虎鲸 / 字体对比度改 0–200% 档位（默认 100%、0% 透明、200% 完全有色）；`prefers-reduced-motion` 由全部归零改为 90ms 纯 `opacity` 淡入淡出。另：开屏虎鲸改 WebGL 片元着色器渲染（无 GPU 回落 2D）、扫光副本去 SVG 滤镜、开屏期间以 `visibility:hidden` 隐藏宿主表面（揭幕即恢复）。
+  - **版本与测试**：版本号统一为 `1.2.3-rc.1`（`package.json` / `lib/index.js` / `lib/client.js`）；Host `37/37` · Client `150/150`（共 `187/187` 全部通过）。
 - **v1.2.3（2026-12-31）**：
   - **固化当前实机配置为默认**：背景模式浅色浓度 `1.0`、薄纱 `60%`；纹理浓度 `multiply 0.65 / overlay 0.35`；毛玻璃 `4px / 40%`，二级面板径向白层 `50%→83%`，气泡 `65% 透 / 12px / #4d8efe`，DSH 面板模糊 `15px`，光标光晕 `4px`。
   - **开屏对比度默认**：虎鲸对比度默认 `220%`（`2.2`），字体对比度默认 `35%`（`0.35`），独立演示页与 DSH 面板同步。
@@ -213,6 +214,6 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 **DSH UI Beautify (`v1.2.3-rc.1`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`) with defaults baked from the tuned live configuration (`220%` whale / `35%` type), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `186` tests (`37` host + `149` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `187` tests (`37` host + `150` client). MIT License.
 
 </details>

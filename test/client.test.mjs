@@ -3225,8 +3225,10 @@ test('开屏动画（0.8.0）：默认挂载同源 iframe，播完自动淡出�
   assert.equal(api.status().splash.status, 'playing', '状态应为播放中')
   assert.match(api.diagnose(), /开屏: 播放中/, '诊断里要有开屏行')
   assert.equal(layoutSnapshot(dom), before, '开屏层不能改变页面已有元素的布局样式')
+  assert.equal(node.getAttribute('data-dshui-cover'), '', '开屏播放中应标记宿主隐藏（只跳绘制）')
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
   assert.equal(api.status().splash.status, 'done')
+  assert.equal(node.getAttribute('data-dshui-cover'), null, '揭幕淡出开始就应摘掉宿主隐藏标记')
   dom.advance(500)
   assert.equal(splashOf(dom), null, '淡出后应把节点摘干净')
   assert.match(api.diagnose(), /开屏: 已播放完/)
@@ -4806,6 +4808,41 @@ test('开屏安全与无障碍：根节点使用 dialog 语义（无 aria-hidden
   assert.match(splashHtml, /pixels = reader\.getImageData\(0, 0, source\.width, source\.height\)\.data/, '图集像素应缓存供每帧复用')
   assert.match(splashHtml, /requestAnimationFrame\(tick\)/, '开屏应使用 rAF 驱动 24fps 鲸鱼播放')
   assert.doesNotMatch(splashHtml, /ctx\.filter\s*=\s*['"]blur/, '开屏不得每帧设置模糊滤镜')
+})
+
+test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫光副本去滤镜，开屏期间隐藏宿主表面', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  const sp = splashOf(dom)
+  assert.equal(sp.getAttribute('data-dshui-cover'), '', '开屏挂载时应带 data-dshui-cover')
+  const css = styleTagOf(dom).textContent
+  assert.ok(
+    css.includes('body:has(>#__dshui-splash[data-dshui-cover])>:not(#__dshui-splash){visibility:hidden!important;}'),
+    '开屏期间应以 visibility:hidden 跳过宿主绘制（保留布局）',
+  )
+  fireSplashMessage(dom, { __dshuiSplash: 'done' })
+  assert.equal(sp.getAttribute('data-dshui-cover'), null, '揭幕一开始就恢复宿主显示')
+  dom.advance(SPLASH_FADE_MS_FOR_TEST + 60)
+  assert.equal(splashOf(dom), null, '淡出后开屏节点摘干净')
+
+  const fs = await import('node:fs')
+  const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
+  assert.ok(splashHtml.includes("canvas.getContext('webgl', opts)"), '虎鲸应优先取 WebGL 上下文')
+  assert.ok(splashHtml.includes('failIfMajorPerformanceCaveat: true'), '软件渲染 / 无硬件 GPU 时应拒绝 WebGL 并回落 2D')
+  assert.ok(splashHtml.includes('function initWhaleGL()'), '应实现 WebGL 初始化（着色器 / 缓冲 / 纹理）')
+  assert.ok(splashHtml.includes('function fallbackTo2D()'), 'WebGL 不可用时应回落原 2D 路径')
+  assert.ok(splashHtml.includes('function drawFrameGL(index, progress)'), '应提供 GPU 逐帧绘制路径（清屏 + 1 次 drawArrays）')
+  assert.ok(splashHtml.includes('u_cellPx'), '片元着色器应按格解析计算圆覆盖率与抗锯齿')
+  assert.ok(splashHtml.includes('gl.drawArrays(gl.TRIANGLES, 0, 6)'), 'GPU 路径每帧只应有一次 drawArrays')
+  assert.ok(splashHtml.includes("canvas.style.filter = 'none'"), 'GPU 路径应关闭 canvas 的 CSS 灰阶滤镜（灰阶改在着色器内）')
+  assert.ok(splashHtml.includes('function uploadAtlasGL()'), '图集纹理只上传一次')
+  assert.ok(!/\.wordmark-sheen \.wm-word\{[^}]*filter:/.test(splashHtml), '扫光副本不应再挂滤镜（mask-position 每帧重绘会重复算滤镜）')
+  assert.ok(
+    splashHtml.includes('filter:url(#sw-hollow-shadow) drop-shadow(-1.3px 1.5px 1.1px var(--wm-shadow)) drop-shadow(-1.2px 1.5px 4px var(--wm-halo)) contrast(var(--wm-boost,1))'),
+    '主字仍保留完整滤镜外观',
+  )
+  assert.ok(api.status().splash.status === 'done')
 })
 
 test('焦点轮廓类名词界：hRNjzW_itemIcon / hRNjzW_itemLabel 不误匹配，框住整行 hRNjzW_item', async () => {

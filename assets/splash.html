@@ -85,7 +85,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
 }
 .wordmark .wordmark-sheen .wm-word{
   color:var(--sheen-ink);
-  filter:url(#sw-hollow-shadow) drop-shadow(0 0 5px var(--sheen-glow)) contrast(var(--wm-boost,1));
+  /* 扫光副本只留纯色高光：mask-position 动画每帧重绘这一层，挂 SVG 滤镜/发光投影会把
+     多级滤镜每帧重算一遍（主字已自带完整滤镜外观，淡出后视觉无差）。 */
 }
 .wordmark-sheen.run{
   animation:wm-sheen 1.45s cubic-bezier(.22,.61,.36,1) .62s both;
@@ -249,7 +250,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
 
   var root = document.getElementById('sw-root');
   var canvas = document.getElementById('whaleCanvas');
-  var ctx = canvas && canvas.getContext ? canvas.getContext('2d', { alpha: true }) : null;
+  /* 渲染路径在下面的 initWhaleGL() 里决定：优先 WebGL（GPU），失败才回落 Canvas2D。 */
+  var ctx = null;
+  var gl = null;
+  var texReady = false;
+  var glProg = null;
+  var glBuf = null;
+  var glAtlas = null;
+  var glUni = {};
   var skipBtn = document.getElementById('swSkip');
   var tuneBox = document.getElementById('swCfg');
   var tuneRange = document.getElementById('swContrast');
@@ -280,6 +288,149 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   var width = 0, height = 0, viewDpr = 0;
   var sceneWidth = 0, sceneHeight = 0, left = 0, top = 0;
 
+  /* ── GPU 路径：片元着色器解析画圆 ───────────────────────────────────────────
+     图集（R=半径、G=透明度）只上传一次；每帧主线程只写 uniform + 1 次 drawArrays。
+     取不到硬件 WebGL（软件渲染 / 无 GPU / 着色器失败）时回落到下面的 2D 逐格 arc 路径。 */
+  var GL_VS = 'attribute vec2 a_pos;varying vec2 v_uv;void main(){v_uv=a_pos;gl_Position=vec4(a_pos.x*2.0-1.0,1.0-a_pos.y*2.0,0.0,1.0);}';
+  var GL_FS = [
+    'precision highp float;',
+    'uniform sampler2D u_atlas;',
+    'uniform vec2 u_frame;',
+    'uniform float u_cellPx;',
+    'uniform float u_level;',
+    'uniform float u_gray;',
+    'uniform vec3 u_ink;',
+    'varying vec2 v_uv;',
+    'void main(){',
+    '  vec2 grid=vec2(192.0,108.0);',
+    '  vec2 c=v_uv*grid;',
+    '  vec2 cid=clamp(floor(c),vec2(0.0),grid-1.0);',
+    '  vec2 loc=fract(c)-0.5;',
+    '  vec2 uv=(u_frame*grid+cid+0.5)/vec2(2304.0,1296.0);',
+    '  vec4 t=texture2D(u_atlas,uv);',
+    '  if(t.g<0.015){gl_FragColor=vec4(0.0);return;}',
+    '  float cov=clamp((t.r-length(loc))*u_cellPx+0.5,0.0,1.0);',
+    '  float a=cov*t.g*u_level;',
+    '  vec3 base=mix(u_ink,vec3(dot(u_ink,vec3(0.2126,0.7152,0.0722))),u_gray);',
+    '  gl_FragColor=vec4(base*a,a);',
+    '}',
+  ].join('\n');
+
+  function compileGl(g, type, src) {
+    var sh = g.createShader(type);
+    if (!sh) return null;
+    g.shaderSource(sh, src);
+    g.compileShader(sh);
+    if (g.getShaderParameter(sh, g.COMPILE_STATUS)) return sh;
+    try { g.deleteShader(sh); } catch (err) {}
+    return null;
+  }
+
+  function initWhaleGL() {
+    if (!canvas || !canvas.getContext) return false;
+    var g = null;
+    try {
+      var opts = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true };
+      g = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+    } catch (err) { g = null; }
+    if (!g) return false;
+    var vs = compileGl(g, g.VERTEX_SHADER, GL_VS);
+    var fs = compileGl(g, g.FRAGMENT_SHADER, GL_FS);
+    if (!vs || !fs) return false;
+    var prog = g.createProgram();
+    if (!prog) return false;
+    g.attachShader(prog, vs);
+    g.attachShader(prog, fs);
+    g.bindAttribLocation(prog, 0, 'a_pos');
+    g.linkProgram(prog);
+    if (!g.getProgramParameter(prog, g.LINK_STATUS)) return false;
+    g.useProgram(prog);
+    var buf = g.createBuffer();
+    var tex = g.createTexture();
+    if (!buf || !tex) return false;
+    g.bindBuffer(g.ARRAY_BUFFER, buf);
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), g.STATIC_DRAW);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.uniform1i(g.getUniformLocation(prog, 'u_atlas'), 0);
+    g.disable(g.DEPTH_TEST);
+    g.disable(g.BLEND);
+    glProg = prog;
+    glBuf = buf;
+    glAtlas = tex;
+    glUni = {
+      frame: g.getUniformLocation(prog, 'u_frame'),
+      cellPx: g.getUniformLocation(prog, 'u_cellPx'),
+      level: g.getUniformLocation(prog, 'u_level'),
+      gray: g.getUniformLocation(prog, 'u_gray'),
+      ink: g.getUniformLocation(prog, 'u_ink')
+    };
+    gl = g;
+    return true;
+  }
+
+  /* 取不到 WebGL / 纹理上传失败：换一张干净 canvas 走 2D（同一 canvas 取过 webgl 后不能再取 2d）。 */
+  function fallbackTo2D() {
+    gl = null;
+    glProg = null;
+    glBuf = null;
+    glAtlas = null;
+    glUni = {};
+    texReady = false;
+    try {
+      if (canvas && canvas.parentNode && canvas.cloneNode) {
+        var fresh = canvas.cloneNode(false);
+        canvas.parentNode.replaceChild(fresh, canvas);
+        canvas = fresh;
+      }
+      ctx = canvas && canvas.getContext ? canvas.getContext('2d', { alpha: true }) : null;
+    } catch (err) { ctx = null; }
+  }
+
+  function uploadAtlasGL() {
+    if (atlasImage.naturalWidth !== ATLAS.width * ATLAS.columns ||
+        atlasImage.naturalHeight !== ATLAS.height * Math.ceil(ATLAS.frames / ATLAS.columns)) {
+      throw new Error('Whale atlas geometry mismatch');
+    }
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, glAtlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasImage);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    try { atlasImage.removeAttribute('src'); } catch (err) {}
+  }
+
+  /* 主题相关量：墨色与灰阶在 paintTheme 时读一次，避免每帧 getComputedStyle。 */
+  var viewGray = 1;
+  var viewInkCss = '#465a76';
+  var viewInk = [0.275, 0.353, 0.463];
+  function refreshWhaleInk() {
+    try {
+      var cs = window.getComputedStyle ? window.getComputedStyle(root) : null;
+      var raw = cs && cs.getPropertyValue ? String(cs.getPropertyValue('--whale-ink') || '').trim() : '';
+      var m = /^#([0-9a-fA-F]{6})$/.exec(raw);
+      if (m) {
+        var n = parseInt(m[1], 16);
+        viewInkCss = raw;
+        viewInk = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+      }
+    } catch (err) {}
+  }
+
+  if (initWhaleGL()) {
+    /* 灰阶已由着色器完成：关掉 canvas 上每帧一次的全屏 CSS 滤镜 pass */
+    try { canvas.style.filter = 'none'; } catch (err) {}
+  } else {
+    fallbackTo2D();
+  }
+
   function isDark() {
     return C.theme === 'dark' || (C.theme === 'auto' && !!(darkMq && darkMq.matches));
   }
@@ -287,6 +438,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     var dark = isDark();
     if (root) root.classList.toggle('dark', dark);
     document.documentElement.classList.toggle('dark-base', dark);
+    refreshWhaleInk();
     if (root) {
       var base = dark ? BASE_DARK : BASE_LIGHT;
       /* 虎鲸：0 → 透明；100% → 旧版默认（base × 2.2）；100%→200% 渐变到完全不透明并去掉灰阶（完全有色） */
@@ -296,6 +448,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
       var whaleGray = whaleLevel <= 1 ? 1 : Math.max(0, 1 - (whaleLevel - 1));
       root.style.setProperty('--whale-opacity', String(Math.max(0, Math.min(1, whaleOpacity))));
       root.style.setProperty('--whale-gray', String(whaleGray));
+      viewGray = whaleGray;
       /* 字体（商标）：0 → 透明；100% → 旧版默认（不透明度 0.35、无增强）；100%→200% 渐变到完全不透明 + 对比增强 */
       var fontLevel = Math.max(0, Math.min(2, Number(C.fontContrast) || 0));
       var wmOpacity = fontLevel <= 1
@@ -367,7 +520,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   }
 
   function resize() {
-    if (!canvas || !ctx) return false;
+    if (!canvas || (!ctx && !gl)) return false;
     var w = canvas.clientWidth;
     var h = canvas.clientHeight;
     if (!w || !h) return false;
@@ -379,7 +532,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
       canvas.height = ph;
       viewDpr = dpr;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     width = w; height = h;
     /* Same composition as the official home whale: centred around 43% height, capped at 1254 CSS px. */
     sceneWidth = Math.min(Math.max(width * 0.94, 720), height * 1.6, 1120) * 1.12;
@@ -389,7 +542,30 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     return true;
   }
 
+  /* GPU：一帧 = 清屏 + 1 次 drawArrays；视口限定在场景矩形内，画圆与抗锯齿全在片元着色器里。 */
+  function drawFrameGL(index, progress) {
+    if (!gl || !texReady) return;
+    if (!width || !height) { if (!resize()) return; }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    var fade = Math.min(1, progress * 15, (1 - progress) * 10);
+    if (fade <= 0) return;
+    var col = index % ATLAS.columns;
+    var row = Math.floor(index / ATLAS.columns);
+    var pw = Math.max(1, Math.round(sceneWidth * viewDpr));
+    var ph = Math.max(1, Math.round(sceneHeight * viewDpr));
+    gl.viewport(Math.round(left * viewDpr), canvas.height - Math.round(top * viewDpr) - ph, pw, ph);
+    gl.uniform2f(glUni.frame, col, row);
+    gl.uniform1f(glUni.cellPx, pw / ATLAS.width);
+    gl.uniform1f(glUni.level, ACTIVE_OPACITY * fade * 0.8);
+    gl.uniform1f(glUni.gray, viewGray);
+    gl.uniform3f(glUni.ink, viewInk[0], viewInk[1], viewInk[2]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
   function drawFrame(index, progress) {
+    if (gl) { drawFrameGL(index, progress); return; }
     if (!ctx || !pixels) return;
     if (!width || !height) { if (!resize()) return; }
     ctx.clearRect(0, 0, width, height);
@@ -403,8 +579,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     if (fade <= 0) return;
     /* Same envelope as the official renderer; the remaining 0.42 opacity is applied by CSS. */
     var level = ACTIVE_OPACITY * fade * 0.8;
-    var style = window.getComputedStyle ? window.getComputedStyle(canvas) : null;
-    ctx.fillStyle = (style && style.color) || '#465a76';
+    ctx.fillStyle = viewInkCss || '#465a76';
     for (var y = 0; y < ATLAS.height; y++) {
       var rowBase = ((offsetY + y) * stride + offsetX) * 4;
       var cy = top + (y + 0.5) * cell;
@@ -453,12 +628,30 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     atlasImage.onload = function () {
       atlasImage.onload = atlasImage.onerror = null;
       try {
-        decodeAtlas();
+        if (gl) {
+          uploadAtlasGL();
+          texReady = true;
+        } else {
+          decodeAtlas();
+        }
         atlasState = 2;
       } catch (err) {
-        atlasState = 3;
-        fail();
-        return;
+        if (gl) {
+          /* 纹理上传失败：退回 2D，图集仍在内存里，直接解码 */
+          try {
+            fallbackTo2D();
+            decodeAtlas();
+            atlasState = 2;
+          } catch (err2) {
+            atlasState = 3;
+            fail();
+            return;
+          }
+        } else {
+          atlasState = 3;
+          fail();
+          return;
+        }
       }
       /* One shared decode feeds the latest run, even when replay was pressed while the atlas loaded. */
       if (!finished) begin(runGen);
@@ -601,14 +794,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     if (resizeTimer) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
       resizeTimer = 0;
-      if (resize() && pixels && !finished) drawFrame(nowFrame, nowProgress);
+      if (resize() && (pixels || texReady) && !finished) drawFrame(nowFrame, nowProgress);
     }, 80);
   });
   if (darkMq) {
     var onTheme = function () {
       if (C.theme !== 'auto') return;
       paintTheme();
-      if (pixels && !finished) drawFrame(nowFrame, nowProgress);
+      if ((pixels || texReady) && !finished) drawFrame(nowFrame, nowProgress);
     };
     if (darkMq.addEventListener) darkMq.addEventListener('change', onTheme);
     else if (darkMq.addListener) darkMq.addListener(onTheme);
