@@ -1,6 +1,6 @@
 {
   "name": "dsh-ui-beautify",
-  "version": "1.2.3",
+  "version": "1.2.3-rc.1",
   "description": "DSH UI Beautify（DSH 界面美化）· 给 DSH 页面加壁纸 + 真毛玻璃 + 像素虎鲸开屏动画（内嵌官方无损帧图集）+ 双对比度调节 + 模型级联菜单 + 高可见性点击/焦点轮廓，纯 Cordis 插件。",
   "keywords": [
     "dsh",

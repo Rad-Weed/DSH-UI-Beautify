@@ -2,7 +2,7 @@
 
 为 **DeepSeek Harness（DSH）桌面端** 提供壁纸背景、真实毛玻璃、像素虎鲸开屏动画与全局视觉增强的**纯 Cordis 插件**。
 
-- **当前版本**：`v1.2.3`
+- **当前版本**：`v1.2.3-rc.1`
 - **包名 / 标识**：`dsh-ui-beautify` · 路由前缀 `/dsh-ui-beautify/*` · 全局调试对象 `window.__DSHUI__` · 存储键 `__dshui.*`
 - **设计边界**：零侵入页面布局、不修改 `app.asar`、不启动子进程或后台常驻服务、无任何网络请求与遥测。
 
@@ -33,8 +33,8 @@
 - Node.js `>= 18`（Cordis 运行时由 DSH 宿主自带）
 
 ### 安装步骤
-1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.3.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
-2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.3`）。
+1. 从 [GitHub Releases](https://github.com/Rad-Weed/DSH-UI-Beautify/releases) 下载 `dsh-ui-beautify-1.2.3-rc.1.zip` 并解压到本地稳定目录（避免含中文或临时目录被误删）。
+2. 在 DSH 的「插件 → 添加插件 → 本地目录」中选择解压后的目录（或使用 `file:C:/path/to/dsh-ui-beautify-1.2.3-rc.1`）。
 3. **完全重启 DSH 客户端** 一次以生效（桌面壳注入行在启动时收集）。
 
 > 若安装过程遇到 pnpm 报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 等 lockfile 校验错误，请将 npm registry 指向官方源 `https://registry.npmjs.org/` 后重试。
@@ -154,6 +154,9 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 
 ## 版本摘要（完整记录见 [CHANGELOG.md](CHANGELOG.md)）
 
+- **v1.2.3-rc.1（2027-01-01）**：
+  - **候选版本基线**：自 `v1.2.3` 复制出的候选版本，版本号统一为 `1.2.3-rc.1`（`package.json` / `lib/index.js` / `lib/client.js`），功能、默认参数与 `v1.2.3` 完全一致，用作后续视效动效迭代的候选基线。
+  - **测试基线**：Host `37/37` · Client `132/132`（共 `169/169` 全部通过），版本断言同步为 `1.2.3-rc.1`。
 - **v1.2.3（2026-12-31）**：
   - **固化当前实机配置为默认**：背景模式浅色浓度 `1.0`、薄纱 `60%`；纹理浓度 `multiply 0.65 / overlay 0.35`；毛玻璃 `4px / 40%`，二级面板径向白层 `50%→83%`，气泡 `65% 透 / 12px / #4d8efe`，DSH 面板模糊 `15px`，光标光晕 `4px`。
   - **开屏对比度默认**：虎鲸对比度默认 `220%`（`2.2`），字体对比度默认 `35%`（`0.35`），独立演示页与 DSH 面板同步。
@@ -190,7 +193,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 <details>
 <summary><b>English Summary</b></summary>
 
-**DSH UI Beautify (`v1.2.3`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`) with defaults baked from the tuned live configuration (`220%` whale / `35%` type), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
+**DSH UI Beautify (`v1.2.3-rc.1`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`) with defaults baked from the tuned live configuration (`220%` whale / `35%` type), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
 - **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `169` tests (`37` host + `132` client). MIT License.

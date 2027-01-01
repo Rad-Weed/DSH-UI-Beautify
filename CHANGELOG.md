@@ -2,6 +2,15 @@
 
 All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in this file.
 
+## [1.2.3-rc.1] - 2027-01-01
+
+### Changed — v1.2.3 基线的候选版本
+- **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`。
+- **测试断言**：Host / Client 测试中的版本断言同步为 `1.2.3-rc.1`；测试基线保持 Host `37/37` · Client `132/132`（共 `169/169` 全部通过）。
+- **范围**：功能、默认参数与 `v1.2.3` 完全一致，作为后续视效与动效迭代的候选基线。
+
+---
+
 ## [1.2.3] - 2026-12-31
 
 ### Changed — 将当前实机调优配置固化为默认
