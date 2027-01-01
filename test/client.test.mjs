@@ -4816,6 +4816,7 @@ test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫�
   await flush()
   const sp = splashOf(dom)
   assert.equal(sp.getAttribute('data-dshui-cover'), '', '开屏挂载时应带 data-dshui-cover')
+  sp.querySelector('iframe').contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl' } }
   const css = styleTagOf(dom).textContent
   assert.ok(
     css.includes('body:has(>#__dshui-splash[data-dshui-cover])>:not(#__dshui-splash){visibility:hidden!important;}'),
@@ -4823,8 +4824,10 @@ test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫�
   )
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
   assert.equal(sp.getAttribute('data-dshui-cover'), null, '揭幕一开始就恢复宿主显示')
+  assert.match(api.diagnose(), /渲染 GPU\(WebGL\)/, '诊断应显示开屏实际渲染路径（GPU/2D）')
   dom.advance(SPLASH_FADE_MS_FOR_TEST + 60)
   assert.equal(splashOf(dom), null, '淡出后开屏节点摘干净')
+  assert.equal(api.status().splash.renderer, 'webgl', 'status() 应保留本次开屏的渲染路径')
 
   const fs = await import('node:fs')
   const splashHtml = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
@@ -4837,6 +4840,9 @@ test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫�
   assert.ok(splashHtml.includes('gl.drawArrays(gl.TRIANGLES, 0, 6)'), 'GPU 路径每帧只应有一次 drawArrays')
   assert.ok(splashHtml.includes("canvas.style.filter = 'none'"), 'GPU 路径应关闭 canvas 的 CSS 灰阶滤镜（灰阶改在着色器内）')
   assert.ok(splashHtml.includes('function uploadAtlasGL()'), '图集纹理只上传一次')
+  assert.ok(splashHtml.includes("canvas.setAttribute('data-gfx', 'webgl')"), 'GL 路径应在 canvas 上标记 data-gfx=webgl')
+  assert.ok(splashHtml.includes("canvas.setAttribute('data-gfx', '2d')"), '2D 回落路径应标记 data-gfx=2d')
+  assert.ok(splashHtml.includes('renderer: function ()'), '开屏页应暴露 renderer() 供宿主诊断读取')
   assert.ok(!/\.wordmark-sheen \.wm-word\{[^}]*filter:/.test(splashHtml), '扫光副本不应再挂滤镜（mask-position 每帧重绘会重复算滤镜）')
   assert.ok(
     splashHtml.includes('filter:url(#sw-hollow-shadow) drop-shadow(-1.3px 1.5px 1.1px var(--wm-shadow)) drop-shadow(-1.2px 1.5px 4px var(--wm-halo)) contrast(var(--wm-boost,1))'),

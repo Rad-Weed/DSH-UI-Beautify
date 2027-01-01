@@ -387,6 +387,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
       }
       ctx = canvas && canvas.getContext ? canvas.getContext('2d', { alpha: true }) : null;
     } catch (err) { ctx = null; }
+    try { if (canvas) canvas.setAttribute('data-gfx', '2d'); } catch (err) {}
   }
 
   function uploadAtlasGL() {
@@ -426,7 +427,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
 
   if (initWhaleGL()) {
     /* 灰阶已由着色器完成：关掉 canvas 上每帧一次的全屏 CSS 滤镜 pass */
-    try { canvas.style.filter = 'none'; } catch (err) {}
+    try {
+      canvas.style.filter = 'none';
+      canvas.setAttribute('data-gfx', 'webgl');
+    } catch (err) {}
   } else {
     fallbackTo2D();
   }
@@ -813,6 +817,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     setContrast: function (value) { return setContrast(value, false); },
     setFontContrast: function (value) { return setFontContrast(value, false); },
     replaySheen: replaySheen,
+    /* 实际渲染路径：'webgl'（GPU）/ '2d'（CPU 回落），供宿主诊断显示。 */
+    renderer: function () { return (canvas && canvas.getAttribute && canvas.getAttribute('data-gfx')) || ''; },
   };
   startRun();
 })();
