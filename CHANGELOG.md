@@ -23,9 +23,13 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 - **DSH 本体开关原地换肤 + 状态翻转后补播**：选择器 `button[role="switch"][aria-checked]:not([data-dshui-ink])`（不改 DOM、不改尺寸，仍 36×20）：`::before` 作墨色层、原有 `> span` 当滑块（`translate` 弹簧滑动）、`span::after` 作墨滴。**不再点击瞬间预播**——本体开关是受控组件，往往先完成异步操作才翻转样式，预播会把动画演完再等状态（或操作失败时跳回旧状态）而「露馅」；改为启动即绑定 `MutationObserver` 监听 `aria-checked` 属性变化，只有在真实翻转的微任务里（绘制前）按新状态补播：支持伪元素 WAAPI 的 Chromium 直接用 `element.animate()` 播 `::before` 墨色、`span` 压扁回弹、`span::after` 墨滴、`::after` 3 颗墨点（整体缓动，与参考仓库一致）；其余内核退回挂瞬时属性 `data-dshui-ink-pop="on|off"`（900ms 后自动摘除）跑同一套 CSS 关键帧；同值写入不重播；轻量模式 / 动效关闭 / 减弱动态不补播；卸载时断开观察器。主题自适应：亮色 = 品牌蓝墨水 + 白滑块；深色 = 品牌主色 + 深色滑块（`--dshui-ink-accent / --dshui-ink-knob`）。
 - **降级**：`prefers-reduced-motion: reduce` 下本体与面板 Ink Switch 的过渡 / 动画全部归零、状态即时切换；轻量模式下改为墨色 `opacity` 淡入淡出（滑块直接落位，无墨点 / 墨滴动画）。
 
+### Changed — 交互细节（rc.1 追加）
+- **面板开关点击等待态**：对齐 DSH 本体开关「点击变浅 → 设置更改落定 → 取消浅色 → 样式改变」的节奏——面板开关点击后新节点先挂 `data-ink-wait`，外观冻结在旧状态（墨色 / 滑块 / 文字标签均保持旧值）且轨道 `opacity:.5`（同官方 `:disabled` 观感），`INK_TOGGLE_WAIT_MS = 160ms` 后由 `reRenderSwitcher()` 摘掉等待态、换上新标签并播放新状态的 WAAPI 墨滴动画（旧内核 / 单测桩走 `data-ink-from` CSS 关键帧，轻量模式走 `opacity` 淡入淡出）；系统「减弱动态」时不等待、直接落到新状态。
+- **毛玻璃开关错峰拉长**：`setFrost()` 开 / 关与关闭模式淡出改为 `tweenFrostToggle()` 三组错峰过渡——输入卡片 / 问答表面（0ms 起）→ 气泡 / 代码块（60ms 起）→ 二级面板 / DSH 面板（120ms 起），每组 460ms easeOutCubic、总时长 580ms（原 420ms 一锅端，且气泡与面板此前会瞬变）；气泡透明度 / 模糊、面板径向白层两端 / 模糊、DSH 面板模糊全部纳入统一补间，淡出结束后再摘类清变量。
+
 ### Changed — 版本号
 - **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`；功能默认参数与 `v1.2.3` 一致。
-- **测试基线**：Host `37/37` · Client `138/138`（共 `175/175` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 6 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动，低帧率不自动降级）、本体开关状态翻转后补播（不预播、`data-dshui-ink-pop` 挂载/摘除/同值不重播/轻量不补播）。
+- **测试基线**：Host `37/37` · Client `141/141`（共 `178/178` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 9 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动，低帧率不自动降级）、本体开关状态翻转后补播（不预播、`data-dshui-ink-pop` 挂载/摘除/同值不重播/轻量不补播）、面板开关点击等待态与标签冻结（含减弱动态直接落位）、毛玻璃三组错峰过渡（总 580ms）。
 
 ---
 

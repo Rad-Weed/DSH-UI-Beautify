@@ -24,7 +24,8 @@
 | **方块光标与 AI 视效** | 命令提示符风格方块光标（默认 `4px` 光晕，`0–16px` 可调，`Ctrl+Shift+Alt+M` 开关动效）；思维链步骤行与 AI 回复支持左侧细线与渐隐入场；输入区提示定制且隐藏主发送/停止按钮（`Enter` 发送、`双击 Esc` 终止）。 |
 | **动效语言（rc.1）** | 参考 UI Moments 的 `--spring / --ease / press 45ms` 体系：`--dshui-*` 动效令牌、面板按钮统一按压反馈、控制面板首次打开三区 45ms 错峰上浮、欢迎卡片三行错峰、毛玻璃/图层共用统一补间时钟；系统减弱动态时焦点轮廓静态亮起、自家 GUI 过渡归零、光标停止闪烁。 |
 | **低配性能保护（rc.1）** | 面板入场只动不带模糊的分区块（毛玻璃外壳不参与逐帧变换）；**轻量模式**仅低配设备（≤4 线程或 ≤4GB 内存）自动进入，或 `__DSHUI__.setMotionLite()` 手动控制（不再按帧率自动降级，避免一次卡顿误伤正常机器）；轻量模式不删动效，统一降级为纯 `opacity` 错峰淡入淡出（面板分区 / 欢迎卡片 `0 / 90 / 180ms` 错峰淡入，墨滴开关改墨色淡入淡出、滑块直接落位）。 |
-| **统一墨滴开关 Ink Switch（rc.1）** | 面板内 7 个开/关与 DSH 本体所有 `role="switch"` 开关统一为墨滴开关：墨色按参考仓库关键帧从滑块原位漫满轨道（打开 `0→18%→100%` 640ms，关闭 `0→70%→100%` 460ms）、滑块 520ms 回弹滑动 + 压扁回弹、墨滴收缩 + 3 颗墨点 40/70/100ms 错峰飞溅；面板重建后优先用参考仓库同款 WAAPI（整段 easing）在新节点补播、旧内核退回 `data-ink-from` CSS 关键帧；本体开关等真实 `aria-checked` 翻转后才补播（`MutationObserver` 监听属性变化，不在点击瞬间预播——受控开关先完成操作才变样式，预播会露馅；支持伪元素 WAAPI 直接 `animate(::before/::after/span)`，否则 `data-dshui-ink-pop` CSS 关键帧），不改 DOM，尺寸仍 36×20；亮色蓝墨白滑块 / 深色主色墨水深滑块自适应；轨道与滑块显式 `corner-shape: round`，抵消 DSH 全局 `superellipse(1.5)` 圆角，圆角与本体开关一致。 |
+| **统一墨滴开关 Ink Switch（rc.1）** | 面板内 7 个开/关与 DSH 本体所有 `role="switch"` 开关统一为墨滴开关：墨色按参考仓库关键帧从滑块原位漫满轨道（打开 `0→18%→100%` 640ms，关闭 `0→70%→100%` 460ms）、滑块 520ms 回弹滑动 + 压扁回弹、墨滴收缩 + 3 颗墨点 40/70/100ms 错峰飞溅；面板重建后优先用参考仓库同款 WAAPI（整段 easing）在新节点补播、旧内核退回 `data-ink-from` CSS 关键帧；**面板开关点击后先变浅并冻结旧状态 / 旧标签 160ms**（`data-ink-wait`，对齐官方开关「点击变浅 → 设置落定 → 取消浅色 → 样式改变」），再取消浅色播放新状态动画；本体开关等真实 `aria-checked` 翻转后才补播（`MutationObserver` 监听属性变化，不在点击瞬间预播——受控开关先完成操作才变样式，预播会露馅；支持伪元素 WAAPI 直接 `animate(::before/::after/span)`，否则 `data-dshui-ink-pop` CSS 关键帧），不改 DOM，尺寸仍 36×20；亮色蓝墨白滑块 / 深色主色墨水深滑块自适应；轨道与滑块显式 `corner-shape: round`，抵消 DSH 全局 `superellipse(1.5)` 圆角，圆角与本体开关一致。 |
+| **毛玻璃错峰过渡（rc.1）** | 毛玻璃开 / 关（含关闭模式淡出）按输入卡片·问答 → 气泡·代码块 → 二级面板·DSH 面板三组 60ms 错峰淡入淡出，每组 460ms、总 580ms（原 420ms 一锅端，气泡与面板此前会瞬变）；气泡透明度 / 模糊、面板径向白层两端 / 模糊、DSH 面板模糊都纳入统一补间，淡出结束后再摘类清变量。 |
 | **长会话与低内存保护** | 视口按需恢复最近 `15` 条气泡与 DSH 折叠历史，离开视口 3 分钟回收；当气泡 `>300` / 思考行 `>800` / DOM 节点 `>12000` 时自动降级省内存，回落阈值稳定 10 秒后自动恢复。 |
 
 ---
@@ -123,7 +124,7 @@ dsh-ui-beautify/
 │   └── uninstall-cleanup.ps1    # 卸载后四件套核验与安全联接清理脚本
 ├── test/
 │   ├── host.test.mjs            # Host 侧单元测试（37 项）
-│   ├── client.test.mjs          # Client 侧单元测试（138 项）
+│   ├── client.test.mjs          # Client 侧单元测试（141 项）
 │   └── fake-dom.js              # 无浏览器依赖的 DOM 测试桩
 ├── install-dsh-ui-beautify.ps1  # 零依赖便携安装脚本（支持 DSH_HOME / 锁 / 原子写 / -Uninstall）
 ├── install-dsh-ui-beautify.cmd  # 便携安装脚本双击入口
@@ -152,7 +153,7 @@ npm test
 powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 ```
 
-当前测试基线：**host 37/37 · client 138/138**（总计 `175/175` 全部通过）。
+当前测试基线：**host 37/37 · client 141/141**（总计 `178/178` 全部通过）。
 
 ---
 
@@ -166,8 +167,9 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
   - **统一补间时钟**：毛玻璃参数补间与图层透明度补间共用一套节拍（16ms）与一种缓动（easeOutCubic），进度按墙钟计算，总时长不再随定时器漂移。
   - **reduced-motion 收口**：系统减弱动态时焦点/点击轮廓静态亮起、到点直接收起（不播缩放淡入与淡出）；自家 GUI 过渡/动画时长归零、光标停止闪烁（仍为实心方块）。
   - **轻量模式（低配性能保护）**：面板入场改为只让三个不带 `backdrop-filter` 的分区块错峰上浮（外壳静止，避免每帧重算模糊区域）；启动时 ≤4 线程 / ≤4GB 内存自动进轻量模式，`__DSHUI__.setMotionLite()` 可手动控制（不再按帧率自动降级）；轻量模式不删动效，统一降级为纯 `opacity` 错峰淡入淡出（分区 / 欢迎卡片间隔 90ms，墨滴开关改墨色淡入淡出）。
-  - **Ink Switch 统一开关**：控制面板内 7 个开关改为墨滴开关（墨色按参考关键帧漫满/收回、滑块回弹滑动+压扁回弹、墨滴收缩、3 颗墨点错峰飞溅，重建面板后补播）；DSH 本体所有 `button[role="switch"]` 零 DOM、原地换肤为同款（仍 36×20），等 `aria-checked` 真实翻转后补播同一套动画（不点击预播）；亮/深色主题自适应。
-  - **版本与测试**：版本号统一为 `1.2.3-rc.1`（`package.json` / `lib/index.js` / `lib/client.js`）；Host `37/37` · Client `138/138`（共 `175/175` 全部通过）。
+  - **Ink Switch 统一开关**：控制面板内 7 个开关改为墨滴开关（墨色按参考关键帧漫满/收回、滑块回弹滑动+压扁回弹、墨滴收缩、3 颗墨点错峰飞溅，重建面板后补播）；点击后先变浅并冻结旧状态/旧标签 160ms（`data-ink-wait`），随后取消浅色播放新状态动画，对齐官方开关节奏；DSH 本体所有 `button[role="switch"]` 零 DOM、原地换肤为同款（仍 36×20），等 `aria-checked` 真实翻转后补播同一套动画（不点击预播）；亮/深色主题自适应。
+  - **毛玻璃错峰过渡**：毛玻璃开/关（含关闭模式淡出）改为三组错峰：输入卡片·问答（0ms）→ 气泡·代码块（60ms）→ 二级面板·DSH 面板（120ms），每组 460ms、总 580ms；气泡透明度/模糊、面板径向白层两端/模糊、DSH 面板模糊全部纳入补间。
+  - **版本与测试**：版本号统一为 `1.2.3-rc.1`（`package.json` / `lib/index.js` / `lib/client.js`）；Host `37/37` · Client `141/141`（共 `178/178` 全部通过）。
 - **v1.2.3（2026-12-31）**：
   - **固化当前实机配置为默认**：背景模式浅色浓度 `1.0`、薄纱 `60%`；纹理浓度 `multiply 0.65 / overlay 0.35`；毛玻璃 `4px / 40%`，二级面板径向白层 `50%→83%`，气泡 `65% 透 / 12px / #4d8efe`，DSH 面板模糊 `15px`，光标光晕 `4px`。
   - **开屏对比度默认**：虎鲸对比度默认 `220%`（`2.2`），字体对比度默认 `35%`（`0.35`），独立演示页与 DSH 面板同步。
@@ -207,6 +209,6 @@ powershell -ExecutionPolicy Bypass -File tools\build-dist.ps1
 **DSH UI Beautify (`v1.2.3-rc.1`)** is a zero-layout-intrusion pure Cordis UI plugin for DeepSeek Harness Desktop. It provides theme-aware static wallpapers (`backdrop` / `texture`), real `backdrop-filter` frosted surfaces, a self-contained Pixel Whale V3 startup splash driven by an embedded official lossless frame atlas, a hollow-shadow `DEEPSEEK HARNESS` wordmark with a replayable sheen, independent whale/font contrast sliders (`20%–220%`) with defaults baked from the tuned live configuration (`220%` whale / `35%` type), a Model Cascading Menu (flyout submenu), click-outside Light Dismiss for the control panel, a high-visibility click/focus outline overlay, a glowing block caret, AI thinking-chain effects, and long-session memory protection.
 
 - **Zero external side effects**: no `app.asar` patches, no spawned sub-processes, no background services, and no outbound network requests. All settings stay locally in `localStorage` (`__dshui.*`).
-- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `175` tests (`37` host + `138` client). MIT License.
+- **Verification**: `node --test test/host.test.mjs test/client.test.mjs` passes all `178` tests (`37` host + `141` client). MIT License.
 
 </details>

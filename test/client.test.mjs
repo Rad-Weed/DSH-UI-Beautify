@@ -879,6 +879,7 @@ test('DSH 面板独立模糊滑块（0.4.0）：独立变量 + 独立规则 + �
   const { api } = runClient(dom)
   await flush()
   api.setMode('multiply')
+  dom.advance(600) // 毛玻璃三组错峰淡入完成后再读变量
   api.switcher()
 
   // 样式表：DSH 面板的模糊走独立变量 --dsniang-frost-dsh-blur，默认 15px
@@ -2072,6 +2073,7 @@ test('面板白层滑块：拖动即时生效、写进存档、刷新后读回�
   const { api } = runClient(dom)
   await flush()
   api.setMode('multiply')
+  dom.advance(600) // 等毛玻璃三组错峰淡入走完
   api.switcher()
 
   const top = dom.document.querySelectorAll('[data-panel-top-slider]')[0]
@@ -2278,6 +2280,7 @@ test('气泡参数迁移：v0.2.39 的 bubbleMix（颜色保留 %）等价换算
   const { api } = runClient(dom)
   await flush()
   api.setMode('multiply')
+  dom.advance(600) // 等毛玻璃错峰淡入走完再读气泡保留 %
   assert.equal(api.status().frost.bubbleTransparency, 40, '旧档 mix=60 → 透明度 40（等价换算）')
   assert.equal(api.status().frost.bubbleBlur, 12, '新字段回落默认 12px')
   assert.equal(api.status().frost.bubbleColor, '#4d8efe', '新字段回落默认 #4d8efe')
@@ -5262,4 +5265,131 @@ test('v1.2.3-rc.1 Ink Switch 本体补播：等真实 aria-checked 翻转后才�
   host.setAttribute('aria-checked', 'false')
   dom.flushMutations()
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '动效关闭时不挂 pop')
+})
+
+
+test('v1.2.3-rc.1 面板开关：点击先变浅保持旧状态，设置落定后才取消浅色并换样式', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const box = api.switcher()
+  const toggle = box.querySelector('[data-motion-toggle]')
+  assert.equal(toggle.getAttribute('aria-checked'), 'true')
+
+  // 1) 点击：文档捕获先记旧状态，随后按钮 handler 同步改设置并重建面板
+  dom.document.dispatchEvent({ type: 'click', target: toggle })
+  toggle._listeners.click[0]({ type: 'click', target: toggle, stopPropagation() {} })
+  const after = dom.document.getElementById('__dshui-switcher').querySelector('[data-motion-toggle]')
+  assert.equal(after.getAttribute('aria-checked'), 'false', '设置已更改（新状态）')
+  assert.equal(after.getAttribute('data-ink-from'), 'on', '旧状态 on：待播墨色收回')
+  assert.equal(after.getAttribute('data-ink-wait'), '1', '新节点先进入等待态：外观冻结在旧状态并变浅')
+  assert.equal(after.textContent, '动效：开', '等待期文字标签也保持旧状态，避免文字先变')
+
+  // 等待态的 CSS：轨道 opacity .5（对齐官方 disabled 观感）+ 旧状态冻结
+  const css = styleTagOf(dom).textContent
+  assert.ok(
+    css.includes('body button[role="switch"][data-dshui-ink][data-ink-wait] .__dshui-ink{opacity:.5;}'),
+    '等待态轨道变浅（对齐官方 disabled opacity .5）',
+  )
+  assert.ok(
+    css.includes('[data-ink-wait][data-ink-from="on"] .__dshui-ink-fill{clip-path:circle(40px at 26px 50%)!important;opacity:1!important;}'),
+    '等待态冻结在旧状态 on（墨色铺满）',
+  )
+  assert.ok(
+    css.includes('[data-ink-wait][data-ink-from="off"] .__dshui-ink-fill{clip-path:circle(0px at 10px 50%)!important;opacity:0!important;}'),
+    '等待态冻结在旧状态 off（墨色未出）',
+  )
+
+  // 2) 等待期未到：仍是变浅状态
+  dom.advance(100)
+  assert.equal(after.getAttribute('data-ink-wait'), '1', '160ms 等待未到，保持变浅')
+
+  // 3) 等待结束：取消浅色（摘掉 data-ink-wait），进入新状态的墨滴动画
+  dom.advance(100)
+  assert.equal(after.getAttribute('data-ink-wait'), null, '等待结束后取消浅色')
+  assert.equal(after.textContent, '动效：关', '取消浅色时才换成新状态标签')
+  assert.equal(after.getAttribute('data-ink-from'), 'on', '兜底路径仍保留 data-ink-from 供 CSS 动画接管')
+  assert.equal(api.status().motion.enabled, false, '设置生效')
+
+  // 4) 反向（关→开）同样走一遍：旧状态 off → 等待 → 取消浅色
+  dom.document.dispatchEvent({ type: 'click', target: after })
+  after._listeners.click[0]({ type: 'click', target: after, stopPropagation() {} })
+  const back = dom.document.getElementById('__dshui-switcher').querySelector('[data-motion-toggle]')
+  assert.equal(back.getAttribute('aria-checked'), 'true')
+  assert.equal(back.getAttribute('data-ink-from'), 'off')
+  assert.equal(back.getAttribute('data-ink-wait'), '1', '开方向同样先变浅等待')
+  assert.equal(back.textContent, '动效：关', '开方向的等待期标签仍为旧状态')
+  dom.advance(200)
+  assert.equal(back.getAttribute('data-ink-wait'), null, '等待结束后恢复新状态外观')
+  assert.equal(back.textContent, '动效：开', '等待结束后标签切到新状态')
+})
+
+test('v1.2.3-rc.1 面板开关等待态：系统减弱动态下不等待，直接落到新状态', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  const mq = dom.window.matchMedia('(prefers-reduced-motion: reduce)')
+  mq.matches = true
+  mq.dispatchChange()
+  assert.equal(api.status().motion.reduced, true)
+
+  const box = api.switcher()
+  const toggle = box.querySelector('[data-motion-toggle]')
+  dom.document.dispatchEvent({ type: 'click', target: toggle })
+  toggle._listeners.click[0]({ type: 'click', target: toggle, stopPropagation() {} })
+  const after = dom.document.getElementById('__dshui-switcher').querySelector('[data-motion-toggle]')
+  assert.equal(after.getAttribute('aria-checked'), 'false')
+  assert.equal(after.getAttribute('data-ink-wait'), null, '减弱动态下不加等待态')
+})
+
+test('v1.2.3-rc.1 毛玻璃开关：卡片→气泡→面板三组错峰过渡，总时长拉长到 580ms', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('multiply')
+
+  // 淡入起点：卡片从原生白底起步、气泡不透明（100%）、面板不透明玻璃（1）/零模糊
+  const startAlpha = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-alpha'))
+  assert.ok(startAlpha > 0.7, '卡片淡入从原生白底起步，实际 ' + startAlpha)
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '100%', '气泡淡入从原生不透明起步')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-center'), '1', '面板淡入从全不透明玻璃起步')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-blur'), '0px', '面板模糊从 0 起步')
+
+  // 160ms：三组进度应有先后（卡片 > 气泡 > 面板）
+  dom.advance(160)
+  const a1 = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-alpha'))
+  const mix1 = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'))
+  const pc1 = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-panel-center'))
+  const cardP = (startAlpha - a1) / (startAlpha - 0.4)
+  const bubbleP = (100 - mix1) / 65
+  const panelP = (1 - pc1) / (1 - 0.83)
+  assert.ok(cardP > bubbleP && bubbleP > panelP, '三组依次错峰：卡片 ' + cardP.toFixed(2) + ' > 气泡 ' + bubbleP.toFixed(2) + ' > 面板 ' + panelP.toFixed(2))
+  assert.ok(cardP > 0.5, '160ms 卡片已走过半')
+  assert.ok(panelP < 0.5, '160ms 面板才刚起步')
+
+  // 480ms：仍在中途（旧版 420ms 此时早已结束）→ 总时长拉长到 580ms
+  dom.advance(320)
+  assert.equal(api.status().transition.frostAnimating, true, '480ms 时仍在过渡（已比旧版 420ms 拉长）')
+
+  // 600ms：全部收尾到目标值
+  dom.advance(120)
+  assert.equal(api.status().transition.frostAnimating, false)
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-alpha'), '0.4')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-bubble-mix'), '35%')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-center'), '0.83')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-blur'), '20px')
+
+  // 关闭：同样三组错峰回到端点，最后才摘类清变量
+  api.setFrostEnabled(false)
+  dom.advance(160)
+  assert.equal(dom.body.classList.contains('__dshui-frost'), true, '淡出期间毛玻璃类仍在')
+  const a2 = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-alpha'))
+  const pc2 = parseFloat(dom.body.style.getPropertyValue('--dsniang-frost-panel-center'))
+  assert.ok(a2 > 0.6, '淡出 160ms 卡片已向原生白底回升')
+  assert.ok(pc2 > 0.83 && pc2 < 0.96, '淡出 160ms 面板向全不透明回升')
+  dom.advance(450)
+  assert.equal(dom.body.classList.contains('__dshui-frost'), false, '淡出完成摘类')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-alpha'), '', '变量清空')
+  assert.equal(dom.body.style.getPropertyValue('--dsniang-frost-panel-blur'), '', '面板模糊变量清空')
+  assert.equal(api.status().transition.frostAnimating, false)
 })
