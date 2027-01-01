@@ -4,10 +4,17 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 
 ## [1.2.3-rc.1] - 2027-01-01
 
-### Changed — v1.2.3 基线的候选版本
-- **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`。
-- **测试断言**：Host / Client 测试中的版本断言同步为 `1.2.3-rc.1`；测试基线保持 Host `37/37` · Client `132/132`（共 `169/169` 全部通过）。
-- **范围**：功能、默认参数与 `v1.2.3` 完全一致，作为后续视效与动效迭代的候选基线。
+### Added — 借鉴 UI Moments 的动效语言落地
+- **动效令牌（`lib/client.js` 样式表头部）**：`:root` 注入 `--dshui-spring: cubic-bezier(.3,1.45,.5,1)`（回弹）、`--dshui-ease: cubic-bezier(.16,1,.3,1)`（快出缓停）、`--dshui-press-ease: cubic-bezier(.2,.8,.2,1)` + `--dshui-press-ms: 45ms`（按压）、`--dshui-fade-ms: 420ms`；壁纸层 CSS 过渡、面板/诊断/胶囊/级联行内联过渡、欢迎卡片过渡全部引用令牌（带 `ease` 回退）。只使用 `--dshui-*` 命名空间，不覆盖宿主变量。
+- **统一按压反馈**：控制面板 / 诊断 / 左上角胶囊按钮新增 `hover → opacity:.91`、`active → opacity:.78`（45ms 快落，只动 opacity、零布局）；规则限定在 `#__dshui-switcher / #__dshui-diag / #__dshui-pill` 自身节点，不触碰宿主按钮。
+- **控制面板弹簧入场 + 错峰**：`toggleSwitcher()` 首次打开时在 `motionAllowed()` 下挂 `__dshui-enter`：面板整体 `__dshui-panel-in .34s var(--dshui-spring)` 上浮淡入（`translateY(-8px) scale(.985)` → 原位），三个 `.__dshui-section` 以 `__dshui-rise-in .36s` 依次延迟 `45ms` / `90ms` 上浮；`reRenderSwitcher()` 重建不挂类，不重播；CSS 侧由 `body.__dshui-motion-on` 闸门兜底（总开关关 / 减弱动态 / 失焦均不播）。
+- **开屏后欢迎卡片错峰**：`WELCOME BACK / 用户名 / 蓝线` 三行以 `__dshui-welcome-line .42s var(--dshui-spring)` 延迟 `0 / 45 / 90ms` 逐行上浮；卡片本体过渡改为 `opacity 280ms var(--dshui-ease)` + `transform 280ms var(--dshui-spring)`。
+- **统一补间时钟**：新增 `easeOutCubic()` 与 `startMotionTween(duration, onFrame, onDone)`，成为毛玻璃参数补间（`tweenFrostVars`）与图层透明度补间（`tweenLayerOpacity` / `finishLayerTween`）的唯一节拍（16ms `setTimeout`）与唯一缓动；进度改为按墙钟 `motionNow()` 计算（总时长 420ms 不随定时器节流/漂移变化），首帧仍前进一个节拍保持「调用即起步」；交叉淡化途中拖浓度滑块仍通过动画对象上的 `to` 原地改目标；取消走 `clock.cancel()`，不再裸 `clearTimeout`。
+- **reduced-motion 收口**：系统「减弱动态效果」时——焦点/点击轮廓在 `showFocusRingFor()` 中直接静态亮起（不做 scale 放大与淡入），到 `FOCUS_RING_DURATION_MS` 直接收起；`fadeOutFocusRing()` 立即收起不做 180ms 淡出；样式表补 `@media (prefers-reduced-motion: reduce)`：`#__dshui-switcher`、`#__dshui-diag`、`#__dshui-pill`、`#__dshui-welcome`、`#__dshui-caret` 及其子节点的 `transition-duration / transition-delay` 归零、`animation: none`（光标停止闪烁，仍显示为实心方块）。不改宿主页面任何过渡。
+
+### Changed — 版本号
+- **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`；功能默认参数与 `v1.2.3` 一致。
+- **测试基线**：Host `37/37` · Client `135/135`（共 `172/172` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 3 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起。
 
 ---
 

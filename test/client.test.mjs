@@ -2503,7 +2503,7 @@ test('切换模式淡入淡出：关闭→纹理 层淡入，纹理→关闭 先
   )
   assert.equal(layer.style.getPropertyValue('transition'), 'none', '补间期间应关掉 CSS 过渡避免拖尾')
   assert.equal(layer.classList.contains('is-faded'), false, '淡入不依赖透明钉类')
-  assert.match(styleTagOf(dom).textContent, /transition:opacity 420ms ease/, '层的 CSS 过渡规则仍在（点背景/淡出用）')
+  assert.match(styleTagOf(dom).textContent, /transition:opacity 420ms var\(--dshui-ease,ease\)/, '层的 CSS 过渡规则仍在（点背景/淡出用）')
   assert.match(styleTagOf(dom).textContent, /\.is-faded\{opacity:0 !important;\}/, '透明钉规则应在')
   assert.equal(api.status().transition.frostAnimating, true, '毛玻璃参数应正在补间淡入')
   dom.advance(600)
@@ -4976,4 +4976,114 @@ test('级联菜单焦点轮廓命中目标归一：镜像内子元素归一到�
   sideMenu.appendChild(effortItem)
   dom.document.dispatchEvent({ type: 'click', target: effortItem, button: 0, isTrusted: false })
   assert.equal(box.style.display, 'none', '合成 click（isTrusted:false）不得在侧边菜单上误出焦点轮廓框')
+})
+
+test('v1.2.3-rc.1 动效令牌：:root 注入 --dshui-*，过渡统一引用令牌并带按压反馈', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+
+  const css = styleTagOf(dom).textContent
+  assert.match(
+    css,
+    /:root\{--dshui-spring:cubic-bezier\(\.3,1\.45,\.5,1\);--dshui-ease:cubic-bezier\(\.16,1,\.3,1\);--dshui-press-ease:cubic-bezier\(\.2,\.8,\.2,1\);--dshui-press-ms:45ms;--dshui-fade-ms:420ms;\}/,
+    '样式表顶部应注入 --dshui-* 动效令牌（命名空间不覆盖宿主变量）',
+  )
+  assert.match(css, /transition:opacity 420ms var\(--dshui-ease,ease\)/, '壁纸层过渡应引用 --dshui-ease')
+  assert.match(css, /@keyframes __dshui-panel-in\{from\{opacity:0;transform:translateY\(-8px\) scale\(\.985\)\}to\{opacity:1;transform:none\}\}/, '面板弹簧入场关键帧应在')
+  assert.match(css, /@keyframes __dshui-rise-in\{/, '分区错峰上浮关键帧应在')
+  assert.match(css, /@keyframes __dshui-welcome-line\{/, '欢迎卡片错峰关键帧应在')
+  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(2\)\{animation-delay:45ms;\}/, '第二分区应错峰 45ms')
+  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:90ms;\}/, '第三分区应错峰 90ms')
+  assert.match(
+    css,
+    /#__dshui-switcher button:not\(:disabled\):active,#__dshui-diag button:not\(:disabled\):active,#__dshui-pill:active\{opacity:\.78!important;\}/,
+    '按压反馈应只作用于插件自己的按钮',
+  )
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{#__dshui-switcher,#__dshui-switcher \*,#__dshui-diag/, '减弱动态的 CSS 归零规则应在')
+
+  // 面板按钮的内联过渡同样引用令牌（background/color/border + opacity 45ms 按压）
+  const box = api.switcher()
+  const btn = box.querySelectorAll('[data-mode-group]')[0]
+  const transition = String(btn.style.getPropertyValue('transition') || '')
+  assert.ok(transition.includes('background-color 240ms var(--dshui-ease,ease)'), '按钮颜色过渡应引用 --dshui-ease')
+  assert.ok(transition.includes('opacity var(--dshui-press-ms,45ms) var(--dshui-press-ease,ease)'), '按钮应带 45ms 按压 opacity 过渡')
+  // 宿主按钮绝不能被加按压规则
+  assert.equal(/button:active\{opacity/.test(css.replace(/#__dshui-(?:switcher|diag|pill)[^{]*\{opacity:\.78!important;\}/g, '')), false, '不应出现泛化的 button:active 规则')
+})
+
+test('v1.2.3-rc.1 面板入场：仅首次打开挂 __dshui-enter，重建不重播、动效关闭不挂', async () => {
+  const dom = buildChatDom()
+  const { api } = runClient(dom)
+  await flush()
+
+  const box = api.switcher()
+  assert.ok(box, '应开出面板')
+  assert.equal(box.classList.contains('__dshui-enter'), true, '首次打开应挂入场上浮类')
+
+  // 点面板里的分组按钮 → reRenderSwitcher 重建面板：新面板不再带入场类（避免每点一下都重播）
+  const groupBtn = box.querySelectorAll('[data-mode-group]')[0]
+  groupBtn._listeners.click[0]({ type: 'click', target: groupBtn, stopPropagation() {} })
+  const rebuilt = dom.document.getElementById('__dshui-switcher')
+  assert.ok(rebuilt && rebuilt !== box, '点击后应重建面板')
+  assert.equal(rebuilt.classList.contains('__dshui-enter'), false, '重建后的面板不应重播入场动画')
+
+  // 关掉再开：重新挂（此时动效仍开）
+  api.switcher()
+  const reopened = api.switcher()
+  assert.ok(reopened)
+  assert.equal(reopened.classList.contains('__dshui-enter'), true, '再次打开应重新挂入场类')
+
+  // 动效总开关关闭：不加类（CSS 也有 body.__dshui-motion-on 闸门）
+  api.switcher()
+  api.setMotion(false)
+  const offMotion = api.switcher()
+  assert.ok(offMotion)
+  assert.equal(offMotion.classList.contains('__dshui-enter'), false, '动效关闭时不挂入场类')
+  api.switcher()
+  api.setMotion(true)
+  assert.equal(api.status().motion.enabled, true)
+})
+
+test('v1.2.3-rc.1 减弱动态：焦点轮廓静态亮起、到点直接收起，点击空白立即收起', async () => {
+  const dom = buildChatDom()
+  const btn = dom.document.createElement('button')
+  btn.type = 'button'
+  btn.textContent = '测试按钮'
+  btn._rect = { left: 100, top: 80, right: 220, bottom: 112, width: 120, height: 32 }
+  dom.body.appendChild(btn)
+  const blank = dom.document.createElement('div')
+  blank._rect = { left: 0, top: 300, right: 100, bottom: 360, width: 100, height: 60 }
+  dom.body.appendChild(blank)
+
+  const { api } = runClient(dom)
+  await flush()
+  const mq = dom.window.matchMedia('(prefers-reduced-motion: reduce)')
+  mq.matches = true
+  mq.dispatchChange()
+  assert.equal(api.status().motion.reduced, true)
+
+  dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
+  const box = dom.document.getElementById('__dshui-focus-ring-box')
+  assert.ok(box, '焦点轮廓浮层应在')
+  assert.equal(box.style.display, 'block')
+  assert.equal(box.style.opacity, '1', '减弱动态下应直接静态亮起（不播缩放/淡入）')
+  assert.equal(String(box.style.getPropertyValue('transition') || ''), '', '不走 CSS 过渡补间')
+
+  // 到点自动收起（无淡出补间）
+  dom.advance(1200 + 20)
+  assert.equal(box.style.display, 'none', '到点直接收起')
+
+  // 再亮一次，点空白区域 → 立即收起（不等 180ms 淡出）
+  dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
+  assert.equal(box.style.display, 'block')
+  dom.document.dispatchEvent({ type: 'pointerdown', target: blank, button: 0 })
+  assert.equal(box.style.display, 'none', '减弱动态下点空白应立即收起，不播淡出')
+
+  // 关掉减弱动态后恢复原有的补间路径（回归）：再次点击应写入 transition 过渡
+  mq.matches = false
+  mq.dispatchChange()
+  dom.document.dispatchEvent({ type: 'pointerdown', target: btn, button: 0 })
+  assert.equal(box.style.display, 'block')
+  assert.ok(String(box.style.getPropertyValue('transition') || '').includes('opacity'), '恢复后走原来的 CSS 过渡补间路径')
 })
