@@ -4814,14 +4814,18 @@ test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫�
   const { api } = runClient(dom, { splash: true })
   await flush()
   const sp = splashOf(dom)
-  sp.querySelector('iframe').contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl' } }
+  const frameWin = sp.querySelector('iframe')
+  frameWin.contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl' } }
   const css = styleTagOf(dom).textContent
   assert.ok(
     !css.includes('data-dshui-cover') && !/body:has\(>#__dshui-splash/.test(css),
     '不应再有开屏期间隐藏宿主表面的规则（A/B 无 CPU 收益、疑致揭幕卡顿，已撤）',
   )
+  assert.match(api.diagnose(), /渲染 GPU\(WebGL\)/, '诊断应显示开屏实际渲染路径（主线程 WebGL）')
+  frameWin.contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl-worker' } }
+  assert.match(api.diagnose(), /渲染 GPU\(WebGL·Worker\)/, 'Worker + OffscreenCanvas 渲染应显示为 GPU(WebGL·Worker)')
+  frameWin.contentWindow = { DSH11_SPLASH_API__: { renderer: () => 'webgl' } }
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
-  assert.match(api.diagnose(), /渲染 GPU\(WebGL\)/, '诊断应显示开屏实际渲染路径（GPU/2D）')
   dom.advance(SPLASH_FADE_MS_FOR_TEST + 60)
   assert.equal(splashOf(dom), null, '淡出后开屏节点摘干净')
   assert.equal(api.status().splash.renderer, 'webgl', 'status() 应保留本次开屏的渲染路径')
@@ -4840,6 +4844,14 @@ test('开屏 GPU 化：虎鲸优先 WebGL 着色器（保留 2D 回落），扫�
   assert.ok(splashHtml.includes("canvas.setAttribute('data-gfx', 'webgl')"), 'GL 路径应在 canvas 上标记 data-gfx=webgl')
   assert.ok(splashHtml.includes("canvas.setAttribute('data-gfx', '2d')"), '2D 回落路径应标记 data-gfx=2d')
   assert.ok(splashHtml.includes('renderer: function ()'), '开屏页应暴露 renderer() 供宿主诊断读取')
+  assert.ok(splashHtml.includes('id="whale-worker"'), '开屏页应内置虎鲸渲染 Worker 源码块')
+  assert.ok(splashHtml.includes('transferControlToOffscreen'), '虎鲸渲染应把 canvas 移交 OffscreenCanvas 到 Worker')
+  assert.ok(splashHtml.includes('new Worker(url)'), '应创建 Blob Worker 独立线程渲染')
+  assert.ok(splashHtml.includes("canvas.setAttribute('data-gfx', 'webgl-worker')"), 'Worker 路径应标记 data-gfx=webgl-worker')
+  assert.ok(splashHtml.includes("type: 'run', gen: gen, duration: durationMs"), '主线程只把时间轴交给 Worker，不再逐帧驱动')
+  assert.ok(splashHtml.includes('function workerFail(message)'), 'Worker 不可用时必须能回退主线程 WebGL/2D')
+  assert.ok(splashHtml.includes("w.onerror = function () { workerFail('worker onerror'); }"), 'Worker 加载失败应触发回退')
+  assert.ok(/now - lastPaint \+ 0\.5 >= 1000 \/ FRAME_RATE/.test(splashHtml), '主线程回落路径的 24fps 节拍仍需保留')
   assert.ok(!/\.wordmark-sheen \.wm-word\{[^}]*filter:/.test(splashHtml), '扫光副本不应再挂滤镜（mask-position 每帧重绘会重复算滤镜）')
   assert.ok(
     splashHtml.includes('filter:url(#sw-hollow-shadow) drop-shadow(-1.3px 1.5px 1.1px var(--wm-shadow)) drop-shadow(-1.2px 1.5px 4px var(--wm-halo)) contrast(var(--wm-boost,1))'),
