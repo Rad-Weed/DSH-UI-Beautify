@@ -5561,3 +5561,126 @@ test('v1.2.3-rc.1 思维链展开/收起：参考 ChatReasoning 410ms 高度展�
   assert.equal(evOff.defaultPrevented, undefined, '未开启 AI 思考过程视效时不接管')
   assert.equal(bodyAnims.length, beforeAnims, '未开启时不创建动画')
 })
+
+
+test('v1.2.3-rc.1 思维链 Think 行（ReasoningRow）：展开/收起 410ms 高度动画，逐行动画不变', async () => {
+  const dom = buildChatDom()
+  const root = dom.document.createElement('div')
+  root.setAttribute('data-variant', 'think')
+  const disclosure = dom.document.createElement('div')
+  disclosure.setAttribute('data-open', '')
+  const header = dom.document.createElement('div')
+  header.setAttribute('data-disclosure-header', '')
+  const row = dom.document.createElement('div')
+  row.setAttribute('data-disclosure-row', '')
+  row.setAttribute('data-expandable', '')
+  row.setAttribute('role', 'button')
+  row.setAttribute('aria-expanded', 'false')
+  const leading = dom.document.createElement('span')
+  const title = dom.document.createElement('span')
+  title.textContent = 'Think'
+  row.appendChild(leading)
+  row.appendChild(title)
+  header.appendChild(row)
+  disclosure.appendChild(header)
+  root.appendChild(disclosure)
+  dom.panel.appendChild(root)
+
+  const bodyAnims = []
+  // 模拟 React：点击 Think 行 → 切 aria-expanded / data-open / data-expanded，挂载或卸载 thinkBody
+  const makeBody = () => {
+    const el = dom.document.createElement('div')
+    el.className = 'VJlF5q_thinkBody'
+    el.offsetHeight = 180
+    el.scrollHeight = 180
+    el._rect = { top: 0, left: 0, right: 400, bottom: 180, width: 400, height: 180 }
+    el.animate = (frames, options) => {
+      const anim = { frames, options, onfinish: null, cancelled: false, cancel() { this.cancelled = true }, finish() { if (this.onfinish) this.onfinish() } }
+      bodyAnims.push(anim)
+      return anim
+    }
+    return el
+  }
+  const toggleThink = () => {
+    const next = row.getAttribute('aria-expanded') !== 'true'
+    row.setAttribute('aria-expanded', next ? 'true' : 'false')
+    if (next) {
+      root.setAttribute('data-expanded', '')
+      disclosure.setAttribute('data-open', '')
+      disclosure.appendChild(makeBody())
+    } else {
+      root.removeAttribute('data-expanded')
+      disclosure.removeAttribute('data-open')
+      const old = disclosure.querySelectorAll('[class*="thinkBody"]')[0]
+      if (old) disclosure.removeChild(old)
+    }
+  }
+  row.click = toggleThink
+
+  const { api } = runClient(dom)
+  await flush()
+  api.setMode('multiply')
+  dom.advance(900)
+  assert.ok(dom.body.classList.contains('__dshui-aireplyfx'))
+
+  const makeClick = () => ({
+    type: 'click',
+    target: row,
+    defaultPrevented: undefined,
+    preventDefault() { this.defaultPrevented = true },
+    stopPropagation() {},
+    stopImmediatePropagation() {},
+  })
+
+  // --- 展开：放行 React 挂载 thinkBody，下一帧绘制前从 0 高度撑开 ---
+  const ev1 = makeClick()
+  dom.document.dispatchEvent(ev1)
+  assert.equal(ev1.defaultPrevented, undefined, '展开不拦截原生事件，让 React 挂载内容')
+  toggleThink() // React 同步提交
+  const body = disclosure.querySelectorAll('[class*="thinkBody"]')[0]
+  assert.ok(body, 'thinkBody 已挂载')
+  dom.advance(16) // rAF 执行：在绘制前建动画
+  assert.equal(bodyAnims.length, 1, '展开高度动画已创建')
+  assert.equal(JSON.stringify(bodyAnims[0].frames), JSON.stringify([{ height: '0px' }, { height: '180px' }]), '从 0 撑到内容高度')
+  assert.equal(bodyAnims[0].options.duration, 410, '时长 410ms')
+  assert.equal(bodyAnims[0].options.easing, 'cubic-bezier(.24,1,.4,1)', '缓动同参考 --ease-standard')
+  assert.equal(body.style.getPropertyValue('overflow'), 'hidden', '动画期间裁剪溢出')
+  bodyAnims[0].finish()
+  assert.equal(body.style.getPropertyValue('height'), '', '结束后内联高度还原')
+  assert.equal(body.style.getPropertyValue('overflow'), '', '结束后内联 overflow 还原')
+
+  // --- 收起：拦截点击，从内容高度收到 0，动画结束再交回 React 卸载 ---
+  const ev2 = makeClick()
+  dom.document.dispatchEvent(ev2)
+  assert.equal(ev2.defaultPrevented, true, '收起拦截原生点击')
+  assert.equal(row.getAttribute('aria-expanded'), 'true', '收起动画结束前不翻状态')
+  assert.equal(bodyAnims.length, 2, '收起高度动画已创建')
+  assert.equal(JSON.stringify(bodyAnims[1].frames), JSON.stringify([{ height: '180px' }, { height: '0px' }]), '从内容高度收到 0')
+  assert.equal(bodyAnims[1].options.duration, 410)
+  bodyAnims[1].finish()
+  assert.equal(row.getAttribute('aria-expanded'), 'false', '动画结束才让 React 收起')
+  assert.equal(root.getAttribute('data-expanded'), null, '收起后移除 data-expanded')
+
+  // --- 收起动画中途再点一下：取消动画，保持展开 ---
+  dom.document.dispatchEvent(makeClick())
+  toggleThink() // 展开（此次展开后的动画不需要；直接模拟已展开）
+  dom.advance(16)
+  const beforeCollapse = bodyAnims.length
+  dom.document.dispatchEvent(makeClick()) // 开始收起
+  const collapseAnim = bodyAnims[beforeCollapse]
+  assert.ok(collapseAnim, '收起动画已开始')
+  dom.document.dispatchEvent(makeClick()) // 中途再点：取消
+  assert.equal(collapseAnim.cancelled, true, '第二次点击取消收起动画')
+  assert.equal(row.getAttribute('aria-expanded'), 'true', '取消后仍保持展开')
+
+  // --- 轻量模式 / 关闭 AI 思考过程视效：不接管 ---
+  api.setMotionLite(true)
+  const evLite = makeClick()
+  dom.document.dispatchEvent(evLite)
+  assert.equal(evLite.defaultPrevented, undefined, '轻量模式不接管 Think 行点击')
+  api.setMotionLite(null)
+  api.setAiReplyFx(false)
+  const evOff = makeClick()
+  dom.document.dispatchEvent(evOff)
+  assert.equal(evOff.defaultPrevented, undefined, '关闭 AI 思考过程视效后不接管')
+})
