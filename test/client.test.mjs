@@ -5096,10 +5096,13 @@ test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关
   const css = styleTagOf(dom).textContent
 
   // 1) CSS：Ink Switch 关键帧 + 面板结构 + 本体开关结构（尺寸仍 36×20）
-  assert.match(css, /@keyframes __dshui-ink-fill-on\{from\{clip-path:circle\(0px at 10px 50%\)\}to\{clip-path:circle\(40px at 26px 50%\)\}\}/, '打开：墨色从滑块处漫满轨道')
-  assert.match(css, /@keyframes __dshui-ink-fill-off\{from\{clip-path:circle\(40px at 26px 50%\)\}to\{clip-path:circle\(0px at 10px 50%\)\}\}/, '关闭：墨色收回滑块')
+  assert.match(css, /@keyframes __dshui-ink-fill-on\{0%\{clip-path:circle\(0px at 10px 50%\)\}18%\{clip-path:circle\(6px at 10px 50%\)\}100%\{clip-path:circle\(40px at 10px 50%\)\}\}/, '打开：墨色从滑块原位按参考的 0→18%→100% 关键帧漫满轨道')
+  assert.match(css, /@keyframes __dshui-ink-fill-off\{0%\{clip-path:circle\(40px at 26px 50%\)\}70%\{clip-path:circle\(9px at 26px 50%\)\}100%\{clip-path:circle\(0px at 26px 50%\)\}\}/, '关闭：墨色向滑块落位按参考的 0→70%→100% 关键帧收回')
   assert.match(css, /@keyframes __dshui-ink-knob-pop\{/, '滑块压扁回弹关键帧应在')
   assert.match(css, /@keyframes __dshui-ink-drop\{/, '墨点飞溅关键帧应在')
+  assert.match(css, /@keyframes __dshui-ink-host-splash\{/, '本体开关墨点飞溅关键帧应在（::after 单点 + box-shadow 分身）')
+  assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\[data-dshui-ink-pop="on"\]::after\{animation:__dshui-ink-host-splash \.46s/, '本体开关点击打开补播墨点')
+  assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\[data-dshui-ink-pop\]>span\{animation:__dshui-ink-knob-pop \.52s/, '本体开关点击补播滑块压扁回弹')
   assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink\{/, '面板开关轨道样式应在')
   assert.match(css, /button\[role="switch"\]\[aria-checked\]:not\(\[data-dshui-ink\]\)\{/, 'DSH 本体开关选择器应在（不改 DOM）')
   assert.match(css, /button\[data-dshui-ink\] \.__dshui-ink\{[^}]*border-radius:999px;corner-shape:round;/, '面板轨道要显式 corner-shape:round（抵消 DSH 全局 superellipse，否则圆角发方）')
@@ -5209,4 +5212,47 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，降级
   assert.equal(slowClient.api.status().motion.lite, true, '持续低帧率应自动降级为轻量模式')
   assert.equal(slowClient.api.status().motion.liteReason, 'fps')
   assert.match(slowClient.api.diagnose(), /轻量模式（掉帧自动降级）/)
+})
+
+test('v1.2.3-rc.1 Ink Switch 本体补播：点击后挂 data-dshui-ink-pop 播墨点+压扁回弹，自动摘除', async () => {
+  const dom = buildChatDom()
+  const host = dom.document.createElement('button')
+  host.type = 'button'
+  host.setAttribute('role', 'switch')
+  host.setAttribute('aria-checked', 'false')
+  host.appendChild(dom.document.createElement('span'))
+  dom.body.appendChild(host)
+
+  const { api } = runClient(dom)
+  await flush()
+
+  // 点击打开：捕获阶段安排 setTimeout(0)，React 同步翻到 true 后挂 data-dshui-ink-pop=on
+  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'true')
+  dom.advance(0)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'on', '打开后挂 pop=on（墨点飞溅 + 滑块压扁）')
+  dom.advance(950)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '补播结束自动摘除瞬时属性')
+
+  // 点击关闭：挂 pop=off（只补滑块压扁，墨点只随打开出现）
+  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'false')
+  dom.advance(0)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'off')
+  dom.advance(950)
+
+  // 轻量模式：不补播（只保留墨色淡入淡出）
+  api.setMotionLite(true)
+  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'true')
+  dom.advance(0)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '轻量模式下本体开关不挂 pop')
+  api.setMotionLite(null)
+
+  // 动效总开关关闭：不补播
+  api.setMotion(false)
+  dom.document.dispatchEvent({ type: 'click', target: host })
+  host.setAttribute('aria-checked', 'false')
+  dom.advance(0)
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '动效关闭时不挂 pop')
 })
