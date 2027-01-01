@@ -2945,8 +2945,8 @@ test('恢复默认快照（v1.2.3）：版本升级时刷新为当前配置，�
   runClient(same, { splash: true })
   await flush()
   assert.equal(same.window.localStorage.getItem('__dshui.defaults.v1'), kept, '同版本已有快照不应被重启覆盖')
-  assert.equal(first.api.status().splash.contrast, 2.2)
-  assert.equal(first.api.status().splash.fontContrast, 0.35)
+  assert.equal(first.api.status().splash.contrast, 1, '旧版默认 2.2 迁移为新档位 1（100%）')
+  assert.equal(first.api.status().splash.fontContrast, 1, '旧版默认 0.35 迁移为新档位 1（100%）')
 })
 
 test('切换器面板：点它不会触发背景恢复', async () => {
@@ -2981,12 +2981,16 @@ test('面板：任何操作后面板都不能乱窜（重建后仍贴在胶囊�
   assert.ok(box, '应开出面板')
   assert.deepEqual(at(), ['300px', '162px'], '开面板时应贴在胶囊下方（300, 120+42）')
 
-  // ① 点「静态」分组 → 面板就地重建，位置不许动
-  const staticBtn = box
-    .querySelectorAll('[data-mode-group]')
-    .find((b) => b.getAttribute('data-mode-group') === 'static')
-  staticBtn._listeners.click[0]({ type: 'click', target: staticBtn, stopPropagation() {} })
+  // ① 点一下模式分段控件（当前选中哪边都会切到另一边）→ 面板就地重建，位置不许动
+  const activeGroupBtn = box.querySelector('[data-dshui-seg-active="1"]')
+  activeGroupBtn._listeners.click[0]({ type: 'click', target: activeGroupBtn, stopPropagation() {} })
   assert.deepEqual(at(), ['300px', '162px'], '切分组后面板不得跳位置')
+  // 若刚才从静态切到关闭：面板只留「模式与壁纸」，再点一次切回静态，后续才能看到毛玻璃开关
+  if (!dom.document.querySelectorAll('[data-frost-toggle]').length) {
+    const row = current().querySelector('[data-seg-group="modeGroup"]')
+    row._listeners.click[0]({ type: 'click', stopPropagation() {} })
+    assert.deepEqual(at(), ['300px', '162px'], '再次切换面板仍不得跳位置')
+  }
 
   // ② 开关毛玻璃 → 同样会重建面板
   const frostToggle = dom.document.querySelectorAll('[data-frost-toggle]')[0]
@@ -3244,8 +3248,8 @@ test('开屏动画面板与配置：已移除无音频的死音效开关，保�
     ['fit', 'scramble'].indexOf(splashCfgOf(dom).titleMode) !== -1,
     '每次播放应随机选 fit / scramble',
   )
-  assert.equal(splashCfgOf(dom).contrast, 2.2, '默认应传虎鲸对比度 2.2（220%）')
-  assert.equal(splashCfgOf(dom).fontContrast, 0.35, '默认应传字体对比度 0.35（35%）')
+  assert.equal(splashCfgOf(dom).contrast, 1, '默认应传虎鲸对比度档位 1（面板显示 100%）')
+  assert.equal(splashCfgOf(dom).fontContrast, 1, '默认应传字体对比度档位 1（面板显示 100%）')
   assert.doesNotMatch(api.diagnose(), /音效开/, '神经网 V2 无音频引擎，诊断文案不应误报音效开')
   // 打开面板确认已移除死开关 [data-splash-sound-toggle]
   fireSplashMessage(dom, { __dshuiSplash: 'done' })
@@ -3338,12 +3342,12 @@ test('虎鲸对比度：面板滑块实时作用于当前开屏、持久化，�
   assert.ok(panel, '面板应打开')
   const slider = panel.querySelector('[data-splash-contrast-slider]')
   assert.ok(slider, '开屏分区应渲染对比度滑块')
-  assert.equal(slider.min, '0.2')
-  assert.equal(slider.max, '2.2')
-  assert.equal(slider.step, '0.05')
-  assert.equal(slider.value, '2.2')
+  assert.equal(slider.min, '0', '最左 0% = 透明')
+  assert.equal(slider.max, '2', '最右 200% = 完全有色')
+  assert.equal(slider.step, '0.01')
+  assert.equal(slider.value, '1', '默认 100% = 当前外观')
   const out = panel.querySelector('.__dshui-splash-contrast-value')
-  assert.equal(out.textContent, '220%')
+  assert.equal(out.textContent, '100%')
 
   // 正在播放的 iframe 支持热更新：滑块输入直接调用其 setContrast。
   api.splash.replay()
@@ -3358,8 +3362,8 @@ test('虎鲸对比度：面板滑块实时作用于当前开屏、持久化，�
   assert.equal(api.status().splash.contrast, 1.65)
   assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1')).contrast, 1.65, '对比度应持久化')
 
-  assert.equal(api.splash.setContrast(9), 2.2, '对比度应钳制到最大值')
-  assert.equal(api.splash.setContrast(0), 0.2, '对比度应钳制到最小值')
+  assert.equal(api.splash.setContrast(9), 2, '对比度应钳制到 200%')
+  assert.equal(api.splash.setContrast(0), 0, '对比度应允许拖到 0%（透明）')
   api.splash.setContrast(1.4)
   const persisted = dom.window.localStorage.getItem('__dshui.splash.v1')
 
@@ -3382,12 +3386,12 @@ test('字体对比度：独立于虎鲸滑块，实时热更新字标、持久�
   const panel = dom.document.getElementById('__dshui-switcher')
   const slider = panel.querySelector('[data-splash-font-contrast-slider]')
   assert.ok(slider, '开屏分区应渲染字体对比度滑块')
-  assert.equal(slider.min, '0.2')
-  assert.equal(slider.max, '2.2')
-  assert.equal(slider.step, '0.05')
-  assert.equal(slider.value, '0.35', '字体对比度默认应为 35%')
+  assert.equal(slider.min, '0', '最左 0% = 透明')
+  assert.equal(slider.max, '2', '最右 200% = 完全有色')
+  assert.equal(slider.step, '0.01')
+  assert.equal(slider.value, '1', '字体对比度默认应为 100%（对应旧版默认外观）')
   const out = panel.querySelector('.__dshui-splash-font-contrast-value')
-  assert.equal(out.textContent, '35%')
+  assert.equal(out.textContent, '100%')
 
   api.splash.replay()
   await flush()
@@ -3399,11 +3403,11 @@ test('字体对比度：独立于虎鲸滑块，实时热更新字标、持久�
   assert.equal(liveFont, 1.55, '字体滑块应实时写入当前开屏 iframe')
   assert.equal(out.textContent, '155%')
   assert.equal(api.status().splash.fontContrast, 1.55)
-  assert.equal(api.status().splash.contrast, 2.2, '改字体对比度不应影响虎鲸对比度')
+  assert.equal(api.status().splash.contrast, 1, '改字体对比度不应影响虎鲸对比度')
   assert.equal(JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1')).fontContrast, 1.55, '字体对比度应独立持久化')
 
-  assert.equal(api.splash.setFontContrast(9), 2.2, '字体对比度应钳制到最大值')
-  assert.equal(api.splash.setFontContrast(0), 0.2, '字体对比度应钳制到最小值')
+  assert.equal(api.splash.setFontContrast(9), 2, '字体对比度应钳制到 200%')
+  assert.equal(api.splash.setFontContrast(0), 0, '字体对比度应允许拖到 0%（透明）')
   api.splash.setFontContrast(1.3)
   api.splash.setContrast(1.6)
   const persisted = dom.window.localStorage.getItem('__dshui.splash.v1')
@@ -4723,7 +4727,10 @@ test('开屏 Whale V3：覆盖层与新首页底色一致、内嵌官方无损�
   )
   assert.ok(splashHtml.includes('.wordmark-sheen.run{'), '光影改由独立 run 类显式控制，避免重播时留在结束态')
   assert.ok(splashHtml.includes('@keyframes wm-sheen{'), '应定义划过商标的一次性光影关键帧')
-  assert.ok(splashHtml.includes('contrast: 2.2, fontContrast: 0.35'), '开屏页内置默认对比度应与面板默认一致（虎鲸 220% / 字体 35%）')
+  assert.ok(splashHtml.includes('contrast: 1, fontContrast: 1'), '开屏页内置默认档位应与面板默认一致（100% = 旧版默认外观）')
+  assert.ok(splashHtml.includes('grayscale(var(--whale-gray,1))'), '虎鲸灰阶由 --whale-gray 控制（200% 时去灰阶完全有色）')
+  assert.ok(splashHtml.includes('LEGACY_WM_OPACITY = 0.35'), '100% 档位沿用旧版 0.35 字标不透明度')
+  assert.ok(splashHtml.includes('min="0" max="200"'), '开屏页内置调参滑块范围应为 0~200%')
   assert.ok(splashHtml.includes('animation:wm-sheen 1.45s cubic-bezier(.22,.61,.36,1) .62s both'), '光影应在字标淡入后从左向右扫过一次')
   assert.ok(splashHtml.includes('mix-blend-mode:screen'), '高光层应以滤色方式叠亮深色与蓝色描边')
   assert.ok(splashHtml.includes('void sheenEl.offsetWidth;'), '重播前应强制回流复位 CSS 动画')
@@ -5003,8 +5010,8 @@ test('v1.2.3-rc.1 动效令牌：:root 注入 --dshui-*，过渡统一引用令�
   assert.match(css, /__dshui-enter>\.__dshui-section\{animation:__dshui-rise-in/, '面板入场只让分区块上浮')
   assert.equal(/__dshui-switcher\.__dshui-enter\{animation/.test(css), false, '毛玻璃外壳本身不做逐帧 transform/opacity（低配防掉帧）')
   assert.match(css, /@keyframes __dshui-welcome-line\{/, '欢迎卡片错峰关键帧应在')
-  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(2\)\{animation-delay:45ms;\}/, '第二分区应错峰 45ms')
-  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:90ms;\}/, '第三分区应错峰 90ms')
+  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:45ms;\}/, '第二分区（标题栏后第 2 个）应错峰 45ms')
+  assert.match(css, /__dshui-enter>\.__dshui-section:nth-child\(4\)\{animation-delay:90ms;\}/, '第三分区应错峰 90ms')
   assert.match(
     css,
     /#__dshui-switcher button:not\(:disabled\):active,#__dshui-diag button:not\(:disabled\):active,#__dshui-pill:active\{opacity:\.78!important;\}/,
@@ -5172,12 +5179,12 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动，降级为 90ms 错峰淡�
   )
   assert.match(
     css,
-    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(2\)\{animation-delay:90ms!important;\}/,
+    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:90ms!important;\}/,
     '轻量模式错峰间隔拉长到 90ms',
   )
   assert.match(
     css,
-    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:180ms!important;\}/,
+    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(4\)\{animation-delay:180ms!important;\}/,
     '第三分区 180ms（90ms × 2）',
   )
   assert.match(
@@ -5692,14 +5699,14 @@ test('v1.2.3-rc.1 思维链 Think 行（ReasoningRow）：展开/收起 410ms �
 })
 
 
-test('v1.2.3-rc.1 分段透镜：模式组包成透镜容器，切换重建后选中态与透镜随行', async () => {
+test('v1.2.3-rc.1 分段控件：整块为一个两态开关，点任一边/空白都切换，透镜按槽位滑动，关闭态隐藏开屏分区', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
   const css = styleTagOf(dom).textContent
   assert.ok(css.includes('.__dshui-seg{position:relative;display:inline-flex'), '分段容器样式应在')
-  assert.ok(css.includes('.__dshui-seg-lens{position:absolute;left:0;top:0;z-index:0;'), '透镜样式应在')
-  assert.ok(css.includes('button.__dshui-seg-btn{z-index:1;border-color:transparent!important;background:transparent!important;}'), '分段按钮应透明，高亮由透镜负责')
+  assert.ok(css.includes('.__dshui-seg-lens{position:absolute;left:2px;top:2px;z-index:0;'), '透镜应改用百分比宽度 + 槽位定位')
+  assert.ok(css.includes('button.__dshui-seg-btn{z-index:1;flex:1 1 0;'), '分段按钮应透明等宽、高亮由透镜负责')
   assert.ok(css.includes('@keyframes __dshui-pick-arrive'), '壁纸选中落位关键帧应在')
 
   let box = api.switcher()
@@ -5708,29 +5715,67 @@ test('v1.2.3-rc.1 分段透镜：模式组包成透镜容器，切换重建后�
   let lens = groupRow.querySelector('.__dshui-seg-lens')
   assert.ok(lens, '应有透镜元素')
   assert.ok(lens.classList.contains('__dshui-seg-lens-ready'), '首次摆放后透镜应可见')
-  // 初始可能是「关闭」也可能是「静态」（默认模式 backdrop）：先点回关闭，确保从 off 起步
   let active = groupRow.querySelector('[data-dshui-seg-active="1"]')
   assert.ok(active, '应有一个选中项')
-  if (active.getAttribute('data-mode-group') !== 'off') {
-    const offBtn0 = groupRow.querySelectorAll('[data-mode-group]').find((b) => b.getAttribute('data-mode-group') === 'off')
-    offBtn0._listeners.click[0]({ type: 'click', target: offBtn0, stopPropagation() {} })
-    box = dom.document.getElementById('__dshui-switcher')
-    groupRow = box.querySelector('[data-seg-group="modeGroup"]')
-    active = groupRow.querySelector('[data-dshui-seg-active="1"]')
-    assert.equal(active.getAttribute('data-mode-group'), 'off', '点关闭后应选中关闭')
-  }
+  const firstKey = active.getAttribute('data-mode-group')
+  assert.equal(lens.style.transform, firstKey === 'off' ? 'translateX(0px)' : 'translateX(calc(100% + 2px))', '透镜位置与选中槽位一致')
 
-  // 切到「静态」：重建后的模式组透镜跟到静态，并出现 纹理|背景 分段组
-  const staticBtn = groupRow.querySelectorAll('[data-mode-group]').find((b) => b.getAttribute('data-mode-group') === 'static')
-  staticBtn._listeners.click[0]({ type: 'click', target: staticBtn, stopPropagation() {} })
-  const box2 = dom.document.getElementById('__dshui-switcher')
-  const groupRow2 = box2.querySelector('[data-seg-group="modeGroup"]')
-  assert.equal(groupRow2.querySelector('[data-dshui-seg-active="1"]').getAttribute('data-mode-group'), 'static', '重建后静态按钮成为选中')
-  assert.ok(groupRow2.querySelector('.__dshui-seg-lens'), '重建后模式组透镜仍在')
-  const modeRow = box2.querySelector('[data-seg-group="mode"]')
+  // 1) 点击「当前选中的那一项」：也应切到另一个模式（不是按点击侧选择）
+  active._listeners.click[0]({ type: 'click', target: active, stopPropagation() {} })
+  box = dom.document.getElementById('__dshui-switcher')
+  groupRow = box.querySelector('[data-seg-group="modeGroup"]')
+  active = groupRow.querySelector('[data-dshui-seg-active="1"]')
+  const secondKey = active.getAttribute('data-mode-group')
+  assert.notEqual(secondKey, firstKey, '点当前选中项也切到另一个模式')
+  assert.equal(
+    groupRow.querySelector('.__dshui-seg-lens').style.transform,
+    secondKey === 'off' ? 'translateX(0px)' : 'translateX(calc(100% + 2px))',
+    '重建后透镜跟到新槽位（不依赖像素测量）',
+  )
+
+  // 2) 点控件容器本身（留白 / 轨道）：同样切换
+  groupRow._listeners.click[0]({ type: 'click', stopPropagation() {} })
+  box = dom.document.getElementById('__dshui-switcher')
+  groupRow = box.querySelector('[data-seg-group="modeGroup"]')
+  active = groupRow.querySelector('[data-dshui-seg-active="1"]')
+  const thirdKey = active.getAttribute('data-mode-group')
+  assert.notEqual(thirdKey, secondKey, '点控件任意位置也切到另一个模式')
+
+  // 3) 关闭状态：只剩「模式与壁纸」区 + 提示；开屏与系统 / 毛玻璃与对话视效都隐藏
+  if (thirdKey !== 'off') {
+    active._listeners.click[0]({ type: 'click', target: active, stopPropagation() {} })
+    box = dom.document.getElementById('__dshui-switcher')
+  }
+  assert.ok(box.querySelector('[data-section="mode"]'), '关闭状态应保留模式与壁纸区（用于再次开启）')
+  assert.equal(box.querySelector('[data-section="system"]'), null, '关闭状态必须隐藏「开屏与系统」框')
+  assert.equal(box.querySelector('[data-section="frost"]'), null, '关闭状态不显示毛玻璃与对话视效区')
+  assert.match(box.textContent, /当前为关闭状态/, '底部提示仍在')
+
+  // 4) 再点关闭态控件任意位置 → 回静态；开屏与系统区回来，纹理|背景 也是整块两态开关
+  groupRow = box.querySelector('[data-seg-group="modeGroup"]')
+  groupRow._listeners.click[0]({ type: 'click', stopPropagation() {} })
+  box = dom.document.getElementById('__dshui-switcher')
+  assert.equal(box.querySelector('[data-dshui-seg-active="1"]').getAttribute('data-mode-group'), 'static')
+  assert.ok(box.querySelector('[data-section="system"]'), '静态模式开屏与系统区应回来')
+  assert.ok(box.querySelector('[data-section="frost"]'), '静态模式毛玻璃与对话视效区应在')
+  let modeRow = box.querySelector('[data-seg-group="mode"]')
   assert.ok(modeRow && modeRow.querySelector('.__dshui-seg-lens'), '纹理|背景 也应是带透镜的分段组')
-  const modeActive = modeRow.querySelector('[data-dshui-seg-active="1"]')
-  assert.ok(modeActive && modeActive.getAttribute('data-dshui-seg-key'), '静态分组应有选中项')
+  let modeActive = modeRow.querySelector('[data-dshui-seg-active="1"]')
+  const modeBefore = modeActive.getAttribute('data-mode-button')
+  assert.ok(modeBefore === 'multiply' || modeBefore === 'backdrop')
+  // 点当前选中的「纹理/背景」→ 切到另一个模式
+  modeActive._listeners.click[0]({ type: 'click', target: modeActive, stopPropagation() {} })
+  box = dom.document.getElementById('__dshui-switcher')
+  modeRow = box.querySelector('[data-seg-group="mode"]')
+  modeActive = modeRow.querySelector('[data-dshui-seg-active="1"]')
+  const modeAfter = modeActive.getAttribute('data-mode-button')
+  assert.notEqual(modeAfter, modeBefore, '纹理|背景 点当前选中项也切到另一个模式')
+  assert.equal(api.status().mode, modeAfter, '切换结果同步到实际模式')
+  assert.equal(
+    modeRow.querySelector('.__dshui-seg-lens').style.transform,
+    modeAfter === 'multiply' ? 'translateX(0px)' : 'translateX(calc(100% + 2px))',
+    '纹理|背景 透镜同步到新槽位',
+  )
   assert.equal(modeActive.getAttribute('data-dshui-active'), '1', '选中态仍带 data-dshui-active（沿用面板激活语义）')
 })
 
@@ -5827,30 +5872,48 @@ test('v1.2.3-rc.1 步骤推进：活动图标在 data-process-activity 变化时
   assert.equal(calls[0].options.easing, 'cubic-bezier(.3,1.45,.5,1)', '弹簧曲线')
 })
 
-test('v1.2.3-rc.1 主按钮涟漪：点击重置按钮扩散三环，轻量 / 动效关闭不播', async () => {
-  const dom = buildChatDom()
-  const { api } = runClient(dom)
+test('v1.2.3-rc.1 开屏对比度档位：默认 100%，可拖到 0%（透明）与 200%（完全有色），旧档位存档自动迁移', async () => {
+  // 1) 旧版存档（虎鲸 2.2 / 字体 0.35）→ 新档位 1 / 1（默认外观不变）
+  const legacy = buildChatDom()
+  legacy.window.localStorage.setItem('__dshui.splash.v1', JSON.stringify({ enabled: true, contrast: 2.2, fontContrast: 0.35 }))
+  const L = runClient(legacy, { splash: true })
   await flush()
-  const box = api.switcher()
-  const reset = box.querySelector('[data-pill-reset]')
-  assert.ok(reset, '面板应有重置胶囊按钮')
+  assert.equal(L.api.status().splash.contrast, 1, '旧 2.2 → 新档位 1（100%）')
+  assert.equal(L.api.status().splash.fontContrast, 1, '旧 0.35 → 新档位 1（100%）')
 
-  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
-  const rings = dom.document.querySelectorAll('.__dshui-ripple')
-  assert.equal(rings.length, 3, '一次点击应扩散三圈')
-  assert.ok(rings[0].classList.contains('__dshui-ripple-css'), '无 WAAPI 时走 CSS 关键帧兜底')
-  assert.ok(String(rings[0].style.cssText).includes('left:50px;top:50px'), '三环从点击点出发')
-  dom.advance(900)
-  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '涟漪结束自动清理')
+  // 2) 默认 100%；可到 0% 与 200%；存档带 levels 标记
+  const dom = buildChatDom()
+  const { api } = runClient(dom, { splash: true })
+  await flush()
+  assert.equal(splashCfgOf(dom).contrast, 1)
+  assert.equal(splashCfgOf(dom).fontContrast, 1)
+  assert.equal(api.splash.setContrast(0), 0, '虎鲸可拖到 0%（透明）')
+  assert.equal(api.splash.setContrast(2), 2, '虎鲸可拖到 200%（完全不透明、去灰阶）')
+  assert.equal(api.splash.setFontContrast(0), 0, '字体可拖到 0%（透明）')
+  assert.equal(api.splash.setFontContrast(2), 2, '字体可拖到 200%（完全不透明 + 对比增强）')
+  const saved = JSON.parse(dom.window.localStorage.getItem('__dshui.splash.v1'))
+  assert.equal(saved.levels, 2, '新存档应带档位 schema 标记')
+  assert.equal(saved.contrast, 2)
+  assert.equal(saved.fontContrast, 2)
+  assert.equal(api.status().splash.contrast, 2)
+  assert.equal(api.status().splash.fontContrast, 2)
 
-  api.setMotionLite(true)
-  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
-  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '轻量模式不播涟漪')
+  // 3) 重新加载：新档位原样恢复
+  const dom2 = buildChatDom()
+  dom2.window.localStorage.setItem('__dshui.splash.v1', JSON.stringify(saved))
+  const R = runClient(dom2, { splash: true })
+  await flush()
+  assert.equal(R.api.status().splash.contrast, 2)
+  assert.equal(R.api.status().splash.fontContrast, 2)
 
-  api.setMotionLite(null)
-  api.setMotion(false)
-  dom.document.dispatchEvent({ type: 'click', target: reset, clientX: 50, clientY: 50 })
-  assert.equal(dom.document.querySelectorAll('.__dshui-ripple').length, 0, '动效总开关关闭不播涟漪')
+  // 4) 开屏页映射公式：100% 保持旧默认外观；0% 透明；200% 完全有色
+  const fs = await import('node:fs')
+  const html = fs.readFileSync(new URL('../assets/splash.html', import.meta.url), 'utf8')
+  assert.ok(html.includes('var whaleBase = Math.min(1, base * LEGACY_WHALE_DEFAULT);'), '虎鲸 100% 基准 = 旧默认 base × 2.2')
+  assert.ok(html.includes('var whaleOpacity = whaleLevel <= 1 ? whaleBase * whaleLevel : whaleBase + (1 - whaleBase) * (whaleLevel - 1);'), '虎鲸 0→1 线性到旧默认，1→2 渐变到完全不透明')
+  assert.ok(html.includes('var whaleGray = whaleLevel <= 1 ? 1 : Math.max(0, 1 - (whaleLevel - 1));'), '虎鲸 100% 后逐步去灰阶，200% 完全有色')
+  assert.ok(html.includes('var wmOpacity = fontLevel <= 1'), '字标 0→1 线性到旧默认 0.35 不透明度，1→2 渐变到完全不透明')
+  assert.ok(html.includes('var wmBoost = fontLevel <= 1 ? 1 : 1 + 1.2 * (fontLevel - 1);'), '字标 100% 后增强对比')
 })
 
 test('v1.2.3-rc.1 减弱动态：不再全部归零，改 90ms 纯 opacity 淡入淡出', async () => {

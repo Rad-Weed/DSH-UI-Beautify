@@ -42,7 +42,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
 .whale-canvas{
   position:absolute; inset:0; width:100%; height:100%; display:block;
   pointer-events:none; color:var(--whale-ink);
-  opacity:var(--whale-opacity,.42); filter:grayscale(1);
+  opacity:var(--whale-opacity,.42); filter:grayscale(var(--whale-gray,1));
   transition:opacity .45s ease;
 }
 #sw-root.closing .whale-canvas{opacity:0; transition:opacity .42s ease}
@@ -186,11 +186,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   <!-- 独立演示时显示的对比度滑块；集成到 DSH 时由 Host 桥接样式隐藏，改由面板滑块控制。 -->
   <div class="tune" id="swCfg" hidden>
     <label class="tune-row" for="swContrast"><span>虎鲸</span>
-      <input id="swContrast" type="range" min="20" max="220" step="5" value="100">
+      <input id="swContrast" type="range" min="0" max="200" step="1" value="100">
       <output id="swContrastVal" for="swContrast">100%</output>
     </label>
     <label class="tune-row" for="swFontContrast"><span>字体</span>
-      <input id="swFontContrast" type="range" min="20" max="220" step="5" value="100">
+      <input id="swFontContrast" type="range" min="0" max="200" step="1" value="100">
       <output id="swFontContrastVal" for="swFontContrast">100%</output>
     </label>
   </div>
@@ -209,7 +209,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   'use strict';
 
   var EXT = window.__DSH_STARTUP__ || {};
-  var C = { theme: 'auto', speed: 1, stayPreview: false, allowSkip: true, contrast: 2.2, fontContrast: 0.35 };
+  var C = { theme: 'auto', speed: 1, stayPreview: false, allowSkip: true, contrast: 1, fontContrast: 1 };
   for (var key in EXT) {
     if (Object.prototype.hasOwnProperty.call(EXT, key)) C[key] = EXT[key];
   }
@@ -217,8 +217,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
   var standalone = false;
   try { standalone = window.parent === window; } catch (err) {}
   if (EXT.stayPreview === undefined) C.stayPreview = standalone;
-  var CONTRAST_MIN = 0.2, CONTRAST_MAX = 2.2, BASE_LIGHT = 0.42, BASE_DARK = 0.34;
-  var CONTRAST_DEFAULT = 2.2, FONT_CONTRAST_DEFAULT = 0.35;
+  var CONTRAST_MIN = 0, CONTRAST_MAX = 2, BASE_LIGHT = 0.42, BASE_DARK = 0.34;
+  var CONTRAST_DEFAULT = 1, FONT_CONTRAST_DEFAULT = 1;
+  /* 档位 0~2：0 = 透明；1 = 旧版默认外观（虎鲸 2.2 / 字体 0.35 的视觉效果）；2 = 完全有色 */
+  var LEGACY_WHALE_DEFAULT = 2.2, LEGACY_WM_OPACITY = 0.35;
   function normalizeContrast(value, fallback) {
     var n = Number(value);
     if (!isFinite(n)) return fallback;
@@ -287,10 +289,21 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}
     document.documentElement.classList.toggle('dark-base', dark);
     if (root) {
       var base = dark ? BASE_DARK : BASE_LIGHT;
-      root.style.setProperty('--whale-opacity', String(Math.min(1, base * C.contrast)));
-      /* 字体对比度：≤100% 淡化整组字标；≥100% 增强整体对比度（描边、字色与阴影一起变化）。 */
-      root.style.setProperty('--wm-opacity', String(Math.min(1, C.fontContrast)));
-      root.style.setProperty('--wm-boost', String(Math.max(1, C.fontContrast)));
+      /* 虎鲸：0 → 透明；100% → 旧版默认（base × 2.2）；100%→200% 渐变到完全不透明并去掉灰阶（完全有色） */
+      var whaleBase = Math.min(1, base * LEGACY_WHALE_DEFAULT);
+      var whaleLevel = Math.max(0, Math.min(2, Number(C.contrast) || 0));
+      var whaleOpacity = whaleLevel <= 1 ? whaleBase * whaleLevel : whaleBase + (1 - whaleBase) * (whaleLevel - 1);
+      var whaleGray = whaleLevel <= 1 ? 1 : Math.max(0, 1 - (whaleLevel - 1));
+      root.style.setProperty('--whale-opacity', String(Math.max(0, Math.min(1, whaleOpacity))));
+      root.style.setProperty('--whale-gray', String(whaleGray));
+      /* 字体（商标）：0 → 透明；100% → 旧版默认（不透明度 0.35、无增强）；100%→200% 渐变到完全不透明 + 对比增强 */
+      var fontLevel = Math.max(0, Math.min(2, Number(C.fontContrast) || 0));
+      var wmOpacity = fontLevel <= 1
+        ? LEGACY_WM_OPACITY * fontLevel
+        : LEGACY_WM_OPACITY + (1 - LEGACY_WM_OPACITY) * (fontLevel - 1);
+      var wmBoost = fontLevel <= 1 ? 1 : 1 + 1.2 * (fontLevel - 1);
+      root.style.setProperty('--wm-opacity', String(Math.max(0, Math.min(1, wmOpacity))));
+      root.style.setProperty('--wm-boost', String(wmBoost));
     }
   }
   paintTheme();
