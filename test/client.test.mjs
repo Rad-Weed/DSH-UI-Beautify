@@ -5137,7 +5137,7 @@ test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关
   assert.equal(reopened.getAttribute('data-ink-from'), 'off', '开：旧状态 off → 播墨色漫开 + 墨点')
 })
 
-test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，面板入场与按压过渡让路', async () => {
+test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，降级为 90ms 错峰淡入淡出', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
@@ -5148,10 +5148,36 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，面板
   assert.equal(dom.body.classList.contains('__dshui-motion-lite'), true, 'body 应挂轻量类')
   assert.match(api.diagnose(), /轻量模式（手动）/, '诊断应显示轻量模式')
   const css = styleTagOf(dom).textContent
-  assert.match(css, /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section/, '轻量模式 CSS 归零规则应在')
+  assert.match(css, /@keyframes __dshui-lite-fade-in\{from\{opacity:0\}to\{opacity:1\}\}/, '轻量淡入关键帧应在')
+  assert.match(css, /@keyframes __dshui-lite-fade-out\{from\{opacity:1\}to\{opacity:0\}\}/, '轻量淡出关键帧应在')
+  assert.match(
+    css,
+    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section\{animation:__dshui-lite-fade-in \.3s ease both!important;\}/,
+    '轻量模式不删动效：分区改为纯 opacity 淡入',
+  )
+  assert.match(
+    css,
+    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(2\)\{animation-delay:90ms!important;\}/,
+    '轻量模式错峰间隔拉长到 90ms',
+  )
+  assert.match(
+    css,
+    /body\.__dshui-motion-lite #__dshui-switcher\.__dshui-enter>\.__dshui-section:nth-child\(3\)\{animation-delay:180ms!important;\}/,
+    '第三分区 180ms（90ms × 2）',
+  )
+  assert.match(
+    css,
+    /body\.__dshui-motion-lite #__dshui-welcome>div:nth-child\(2\)\{animation-delay:90ms!important;\}/,
+    '欢迎卡片同样 90ms 错峰淡入',
+  )
+  assert.match(
+    css,
+    /body\.__dshui-motion-lite button\[data-dshui-ink\] \.__dshui-ink-fill\{clip-path:none!important;opacity:0;transition:opacity \.28s ease!important;\}/,
+    '轻量模式墨滴开关改墨色淡入淡出（无 clip-path）',
+  )
 
   const box = api.switcher()
-  assert.equal(box.classList.contains('__dshui-enter'), false, '轻量模式下打开面板不挂入场类')
+  assert.equal(box.classList.contains('__dshui-enter'), true, '轻量模式仍挂入场类（CSS 改走错峰淡入）')
   api.switcher() // close
   api.setMotionLite(null)
   assert.equal(api.status().motion.lite, false, '清除手动后回到自动（桩环境非低配）')
@@ -5168,7 +5194,7 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，面板
   assert.equal(lowClient.api.status().motion.liteReason, 'device')
   assert.equal(low.body.classList.contains('__dshui-motion-lite'), true)
   const lowBox = lowClient.api.switcher()
-  assert.equal(lowBox.classList.contains('__dshui-enter'), false, '低配设备打开面板不播入场')
+  assert.equal(lowBox.classList.contains('__dshui-enter'), true, '低配设备同样走错峰淡入（仍挂入场类）')
 
   // 运行期掉帧自动降级：动画期间连续 40ms 一帧（25fps < 45）→ 自动进轻量
   const slow = buildChatDom()
