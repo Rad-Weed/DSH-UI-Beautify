@@ -5113,6 +5113,8 @@ test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关
   assert.equal(motion.getAttribute('aria-checked'), 'true')
   assert.equal(motion.getAttribute('data-dshui-ink'), 'motion')
   assert.equal(motion.textContent, '动效：开', '文字标签保留（可读性）')
+  assert.equal(String(motion.style.getPropertyValue('border') || ''), '0', '面板开关无外框胶囊（与本体开关同为裸开关）')
+  assert.equal(motion.getAttribute('data-dshui-active'), null, '裸开关不按激活态分区悬停观感')
   assert.ok(motion.querySelectorAll('.__dshui-ink')[0], '应有墨水轨道')
   assert.ok(motion.querySelectorAll('.__dshui-ink-fill')[0], '应有墨水层')
   const splashBox = motion.querySelectorAll('.__dshui-ink-splash')[0]
