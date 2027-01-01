@@ -5143,7 +5143,7 @@ test('v1.2.3-rc.1 Ink Switch：面板开关改为墨滴开关，DSH 本体开关
   assert.equal(reopened.getAttribute('data-ink-from'), 'off', '开：旧状态 off → 播墨色漫开 + 墨点')
 })
 
-test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，降级为 90ms 错峰淡入淡出', async () => {
+test('v1.2.3-rc.1 轻量模式：手动/低配自动，降级为 90ms 错峰淡入淡出（低帧率不自动降级）', async () => {
   const dom = buildChatDom()
   const { api } = runClient(dom)
   await flush()
@@ -5202,19 +5202,19 @@ test('v1.2.3-rc.1 轻量模式：手动/低配自动/掉帧自动降级，降级
   const lowBox = lowClient.api.switcher()
   assert.equal(lowBox.classList.contains('__dshui-enter'), true, '低配设备同样走错峰淡入（仍挂入场类）')
 
-  // 运行期掉帧自动降级：动画期间连续 40ms 一帧（25fps < 45）→ 自动进轻量
+  // 运行期低帧率：不再自动切轻量（避免一次卡顿把正常机器的 Ink 动画整场换成淡入）
   const slow = buildChatDom()
   slow.window.localStorage.setItem('__dshui.mode', 'off')
   const slowClient = runClient(slow)
   await flush()
   slowClient.api.setMode('multiply')
   for (let i = 0; i < 12; i++) slow.advance(40)
-  assert.equal(slowClient.api.status().motion.lite, true, '持续低帧率应自动降级为轻量模式')
-  assert.equal(slowClient.api.status().motion.liteReason, 'fps')
-  assert.match(slowClient.api.diagnose(), /轻量模式（掉帧自动降级）/)
+  assert.equal(slowClient.api.status().motion.lite, false, '低帧率不自动进轻量模式')
+  assert.equal(slowClient.api.status().motion.liteReason, '')
+  assert.equal(slow.body.classList.contains('__dshui-motion-lite'), false)
 })
 
-test('v1.2.3-rc.1 Ink Switch 本体补播：点击后挂 data-dshui-ink-pop 播墨点+压扁回弹，自动摘除', async () => {
+test('v1.2.3-rc.1 Ink Switch 本体补播：点击当帧挂 data-dshui-ink-pop 播墨点+压扁回弹，自动摘除', async () => {
   const dom = buildChatDom()
   const host = dom.document.createElement('button')
   host.type = 'button'
@@ -5226,33 +5226,27 @@ test('v1.2.3-rc.1 Ink Switch 本体补播：点击后挂 data-dshui-ink-pop 播�
   const { api } = runClient(dom)
   await flush()
 
-  // 点击打开：捕获阶段安排 setTimeout(0)，React 同步翻到 true 后挂 data-dshui-ink-pop=on
+  // 点击打开：捕获阶段按点击前状态(old=false)立即挂 pop=on（与点击同帧起步，不等 setTimeout）
   dom.document.dispatchEvent({ type: 'click', target: host })
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'on', '捕获阶段即挂 pop=on（墨色漫开 + 墨点飞溅 + 滑块压扁）')
   host.setAttribute('aria-checked', 'true')
-  dom.advance(0)
-  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'on', '打开后挂 pop=on（墨点飞溅 + 滑块压扁）')
   dom.advance(950)
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '补播结束自动摘除瞬时属性')
 
-  // 点击关闭：挂 pop=off（只补滑块压扁，墨点只随打开出现）
+  // 点击关闭：挂 pop=off（只补墨色收回 + 滑块压扁，墨点只随打开出现）
   dom.document.dispatchEvent({ type: 'click', target: host })
+  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'off', '关闭方向按旧状态(true)挂 pop=off')
   host.setAttribute('aria-checked', 'false')
-  dom.advance(0)
-  assert.equal(host.getAttribute('data-dshui-ink-pop'), 'off')
   dom.advance(950)
 
   // 轻量模式：不补播（只保留墨色淡入淡出）
   api.setMotionLite(true)
   dom.document.dispatchEvent({ type: 'click', target: host })
-  host.setAttribute('aria-checked', 'true')
-  dom.advance(0)
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '轻量模式下本体开关不挂 pop')
   api.setMotionLite(null)
 
   // 动效总开关关闭：不补播
   api.setMotion(false)
   dom.document.dispatchEvent({ type: 'click', target: host })
-  host.setAttribute('aria-checked', 'false')
-  dom.advance(0)
   assert.equal(host.getAttribute('data-dshui-ink-pop'), null, '动效关闭时不挂 pop')
 })

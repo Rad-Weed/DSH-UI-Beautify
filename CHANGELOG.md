@@ -14,18 +14,18 @@ All notable changes to **DSH UI Beautify** (`dsh-ui-beautify`) are documented in
 
 ### Added — 低配机性能保护（轻量模式，rc.1 追加）
 - **根因处理**：控制面板入场不再对带 `backdrop-filter` 的外壳做逐帧 `transform / scale / opacity`（每帧重算模糊区域是低配机开关面板瞬时掉帧的根因），改为只让三个不带模糊的分区 `.__dshui-section` 错峰上浮；入场类 `__dshui-enter` 在 900ms 后自动摘除，不在节点上常驻动画状态。
-- **轻量模式（三级判定）**：启动时 `navigator.hardwareConcurrency ≤ 4 || deviceMemory ≤ 4` 自动进入（reason `device`）；运行期帧探针样本 ≥ 8 且平均帧率 < 45fps 时自动降级（reason `fps`，本会话只升不降）；`__DSHUI__.setMotionLite(true | false | null)` 手动开关 / 恢复自动。状态写入 `status().motion.lite / liteReason` 与诊断「动效」行（`轻量模式（低配设备 / 掉帧自动降级 / 手动）`）。
+- **轻量模式（判定）**：启动时 `navigator.hardwareConcurrency ≤ 4 || deviceMemory ≤ 4` 自动进入（reason `device`）；`__DSHUI__.setMotionLite(true | false | null)` 手动开关 / 恢复自动。**不按帧率自动降级**——帧探针一次卡顿就会把正常机器整场 Ink 动画换成淡入（用户实测误伤），现只保留低配设备自动 + 手动。状态写入 `status().motion.lite / liteReason` 与诊断「动效」行（`轻量模式（低配设备 / 手动）`）。
 - **轻量模式效果（不删动效，只降级）**：`body.__dshui-motion-lite` 下统一改为**纯 opacity 错峰淡入淡出**（只走合成器，不重算模糊、不做位移 / `clip-path` / 墨点）——面板三分区与欢迎卡片三行按 `0 / 90 / 180ms`（间隔比正常 45ms 拉长一倍）错峰淡入；面板与本体 Ink Switch 墨色层改为 `opacity` 淡入 / 淡出（面板重建时按 `data-ink-from` 播 `__dshui-lite-fade-in / out`），滑块直接落位、墨点与墨滴不播动画。毛玻璃 / 图层核心淡入不受影响；总开关关闭 / 系统减弱动态 / 失焦逻辑不变。
 
 ### Added — Ink Switch 统一开关（移植自 UI Moments 墨滴开关，rc.1 追加）
 - **面板内 7 个开关**（开屏动画 / 动效 / 点击焦点轮廓 / 级联菜单 / 毛玻璃 / 气泡视觉 / AI 思考过程视效）改为墨滴开关：`role="switch"` + `aria-checked`，36×20 轨道 + 墨色层（`clip-path: circle` 从滑块处漫满 / 收回）+ 3 个墨点飞溅 + 16×16 滑块（回弹 `cubic-bezier(.3,1.45,.5,1)` 滑动、按下压扁、内嵌墨滴收缩）；原文字标签保留在 `.__dshui-ink-text`（textContent 与旧版一致）。开关本体**无边框、无胶囊底色**（裸 36×20 开关 + 纯文字标签），与 DSH 本体开关同观感；轨道 / 滑块 / 墨滴 / 墨点显式 `corner-shape: round`，抵消 DSH 全局 `corner-shape.css` 的 `superellipse(1.5)`（否则 `border-radius: 999px/50%` 会被渲染成略方的超椭圆，与本体开关圆形不一致）。
-- **面板重建补播**：面板每次操作会重建 DOM；文档捕获阶段记录点击前的状态（`state.pendingInk`），重建后的开关挂 `data-ink-from="on|off"` 补播一次完整墨滴动画。关键帧与时长逐项对齐参考仓库 WAAPI：打开 = 墨色 640ms `cubic-bezier(.2,.75,.25,1)` 按 `0% → 18%(半径 15%) → 100%` 从滑块原位向外漫满；关闭 = 460ms `cubic-bezier(.5,0,.3,1)` 按 `0% → 70%(半径 22%) → 100%` 向滑块落位收回；滑块 520ms 回弹位移 + `1→1.3×.84→.94×1.06→1` 压扁回弹；内嵌墨滴 `.22s` 收缩 / `.4s` 延迟 `.2s` 长回；3 颗墨点 460ms、延迟 40 / 70 / 100ms、`cubic-bezier(.2,.8,.3,1)` 飞出淡出。
-- **DSH 本体开关原地换肤 + 点击补播**：选择器 `button[role="switch"][aria-checked]:not([data-dshui-ink])`（不改 DOM、不改尺寸，仍 36×20）：`::before` 作墨色层、原有 `> span` 当滑块（`translate` 弹簧滑动）、`span::after` 作墨滴。点击时由启动即绑定的文档捕获记录器在 React 翻转 `aria-checked` 后挂瞬时属性 `data-dshui-ink-pop="on|off"`（900ms 后自动摘除）：`::before` 播同一套墨色关键帧、`span` 播 520ms 压扁回弹、打开时按钮 `::after`（一颗圆点 + 两个 `box-shadow` 分身）播同一组 3 颗墨点飞溅；轻量模式 / 动效关闭 / 减弱动态不补播。主题自适应：亮色 = 品牌蓝墨水 + 白滑块；深色 = 品牌主色 + 深色滑块（`--dshui-ink-accent / --dshui-ink-knob`）。
+- **面板重建补播（WAAPI 优先）**：面板每次操作会重建 DOM；文档捕获阶段记录点击前的状态（`state.pendingInk`），重建后的新节点优先用参考仓库同款 `element.animate()`（整段 easing）播 fill / 滑块位移 / 压扁回弹 / 内嵌墨滴 / 3 颗墨点——避免 CSS 关键帧「逐段缓动」在 18% / 32% / 68% 关键帧处重新加速导致发硬；不支持 WAAPI 的旧内核退回 `data-ink-from="on|off"` CSS 关键帧补播。关键帧与时长逐项对齐参考仓库 WAAPI：打开 = 墨色 640ms `cubic-bezier(.2,.75,.25,1)` 按 `0% → 18%(半径 15%) → 100%` 从滑块原位向外漫满；关闭 = 460ms `cubic-bezier(.5,0,.3,1)` 按 `0% → 70%(半径 22%) → 100%` 向滑块落位收回；滑块 520ms 回弹位移 + `1→1.3×.84→.94×1.06→1` 压扁回弹；内嵌墨滴 `.22s` 收缩 / `.4s` 延迟 `.2s` 长回；3 颗墨点 460ms、延迟 40 / 70 / 100ms、`cubic-bezier(.2,.8,.3,1)` 飞出淡出。
+- **DSH 本体开关原地换肤 + 点击补播**：选择器 `button[role="switch"][aria-checked]:not([data-dshui-ink])`（不改 DOM、不改尺寸，仍 36×20）：`::before` 作墨色层、原有 `> span` 当滑块（`translate` 弹簧滑动）、`span::after` 作墨滴。点击时由启动即绑定的文档捕获记录器按点击前状态**当帧**补播：支持伪元素 WAAPI 的 Chromium 直接用 `element.animate()` 播 `::before` 墨色、`span` 压扁回弹、`span::after` 墨滴、`::after` 3 颗墨点（整体缓动，与参考仓库一致）；其余内核退回挂瞬时属性 `data-dshui-ink-pop="on|off"`（900ms 后自动摘除）跑同一套 CSS 关键帧（`::before` 墨色、`span` 压扁、`::after` 单点 + 两个 `box-shadow` 分身墨点）；轻量模式 / 动效关闭 / 减弱动态不补播。主题自适应：亮色 = 品牌蓝墨水 + 白滑块；深色 = 品牌主色 + 深色滑块（`--dshui-ink-accent / --dshui-ink-knob`）。
 - **降级**：`prefers-reduced-motion: reduce` 下本体与面板 Ink Switch 的过渡 / 动画全部归零、状态即时切换；轻量模式下改为墨色 `opacity` 淡入淡出（滑块直接落位，无墨点 / 墨滴动画）。
 
 ### Changed — 版本号
 - **版本号**：自 `v1.2.3` 复制出的候选版本，`package.json`、`lib/index.js`（`PLUGIN_VERSION`）、`lib/client.js`（`VERSION`）统一为 `1.2.3-rc.1`；功能默认参数与 `v1.2.3` 一致。
-- **测试基线**：Host `37/37` · Client `138/138`（共 `175/175` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 6 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动/掉帧自动降级）、本体开关点击补播（`data-dshui-ink-pop` 挂载/摘除/轻量不补播）。
+- **测试基线**：Host `37/37` · Client `138/138`（共 `175/175` 全部通过）。版本断言同步为 `1.2.3-rc.1`；新增 6 项用例：动效令牌与按压规则、面板入场类挂载/不重播/动效关闭不挂、减弱动态焦点轮廓静态亮起与立即收起、Ink Switch 面板结构与本体换肤规则、轻量模式（手动/低配自动，低帧率不自动降级）、本体开关点击补播（`data-dshui-ink-pop` 挂载/摘除/轻量不补播）。
 
 ---
 
