@@ -5767,9 +5767,15 @@ test('v1.2.3-rc.1 分段控件：整块为一个两态开关，点任一边/空�
   let lens = groupRow.querySelector('.__dshui-seg-lens')
   assert.ok(lens, '应有透镜元素')
   assert.ok(lens.classList.contains('__dshui-seg-lens-ready'), '首次摆放后透镜应可见')
+  // 关闭模式下整张 #__dshui-style 会被摘掉：轨道底色与透镜必须内联自带，否则激活项变成无底白字
+  const lensCss = lens.style.cssText
+  assert.ok(lensCss.includes('position:absolute') && lensCss.includes('width:calc(50% - 3px)') && lensCss.includes('height:calc(100% - 4px)'), '透镜地基样式（定位/尺寸）必须内联')
+  assert.match(lensCss, /background:#[0-9a-f]{6}/, '透镜底色必须内联（不依赖外部样式表与主题变量）')
+  assert.ok(groupRow.style.cssText.includes('background:') && groupRow.style.cssText.includes('position:relative'), '分段轨道底色与定位必须内联')
   let active = groupRow.querySelector('[data-dshui-seg-active="1"]')
   assert.ok(active, '应有一个选中项')
   const firstKey = active.getAttribute('data-mode-group')
+  assert.ok(active.style.cssText.includes('z-index:1'), '激活按钮需内联层级压在透镜之上')
   assert.equal(lens.style.transform, firstKey === 'off' ? 'translateX(0px)' : 'translateX(calc(100% + 2px))', '透镜位置与选中槽位一致')
 
   // 1) 点击「当前选中的那一项」：也应切到另一个模式（不是按点击侧选择）
@@ -5799,6 +5805,11 @@ test('v1.2.3-rc.1 分段控件：整块为一个两态开关，点任一边/空�
     box = dom.document.getElementById('__dshui-switcher')
   }
   assert.ok(box.querySelector('[data-section="mode"]'), '关闭状态应保留模式与壁纸区（用于再次开启）')
+  const offRow = box.querySelector('[data-seg-group="modeGroup"]')
+  const offLens = offRow && offRow.querySelector('.__dshui-seg-lens')
+  assert.ok(offLens && offLens.style.cssText.includes('position:absolute') && /background:#[0-9a-f]{6}/.test(offLens.style.cssText), '无样式表时关闭态透镜仍须可见（内联兜底）')
+  const offActive = offRow && offRow.querySelector('[data-dshui-seg-active="1"]')
+  assert.ok(offActive && /color:#fff/.test(offActive.style.cssText) && offRow.style.cssText.includes('background:'), '关闭态激活项为白字且轨道/透镜内联底色托底')
   assert.equal(box.querySelector('[data-section="system"]'), null, '关闭状态必须隐藏「开屏与系统」框')
   assert.equal(box.querySelector('[data-section="frost"]'), null, '关闭状态不显示毛玻璃与对话视效区')
   assert.match(box.textContent, /当前为关闭状态/, '底部提示仍在')
